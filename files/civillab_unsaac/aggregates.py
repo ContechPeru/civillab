@@ -1,19 +1,21 @@
 """Módulo de análisis de agregados según NTP y ASTM.
 
 Implementa:
-- Análisis granulométrico de agregado fino y grueso (NTP 400.012:2021 / ASTM C136)
+- Análisis granulométrico de agregado fino y grueso (NTP 400.012:2021 / ASTM C136/C136M-19)
 - Control de tamizado y error de masa (<= 0,3 %)
 - Determinación de MF, TM, TMN, D10, D30, D60, Cu y Cc
-- Contraste de especificaciones con los 15 husos de NTP 400.037:2025 / ASTM C33-24
-- Peso unitario suelto y compactado, calibración de molde y vacíos (ASTM C29-17a)
-- Peso específico y absorción de agregados fino y grueso (ASTM C127 / C128)
-- Humedad natural (ASTM C566), lavado malla 200 (ASTM C117) y abrasión Los Ángeles (ASTM C131-20)
+- Contraste de especificaciones con los 15 husos de NTP 400.037:2025 / ASTM C33/C33M-24
+- Peso unitario suelto y compactado, calibración de molde y vacíos (NTP 400.017:2020 / ASTM C29/C29M-17a)
+- Peso específico y absorción de agregados fino y grueso (NTP 400.021:2025 / ASTM C127-15; NTP 400.022:2024 / ASTM C128-22)
+- Humedad natural (NTP 339.185:2021 / ASTM C566-13), lavado malla 200 (NTP 400.018:2020 / ASTM C117-17) y abrasión Los Ángeles (NTP 400.019:2020 rev. 2026 / ASTM C131/C131M-20)
 """
 
 import math
 from typing import Dict, List, Optional, Tuple, Union
 import numpy as np
 import pandas as pd
+
+from ._formatting import TablaCivilLab, fmt_g, fmt_num
 
 from .standards import (
     TAMICES_INFO,
@@ -151,11 +153,11 @@ class Granulometria:
                 if val < (lmin - 0.5):
                     desv = round(lmin - val, 2)
                     max_desv = max(max_desv, desv)
-                    observaciones.append(f"{nom_t}: {val:.1f}% (< {lmin:.0f}%)")
+                    observaciones.append(f"{nom_t}: {fmt_num(val, 1)}% (< {fmt_num(lmin, 0)}%)")
                 elif val > (lmax + 0.5):
                     desv = round(val - lmax, 2)
                     max_desv = max(max_desv, desv)
-                    observaciones.append(f"{nom_t}: {val:.1f}% (> {lmax:.0f}%)")
+                    observaciones.append(f"{nom_t}: {fmt_num(val, 1)}% (> {fmt_num(lmax, 0)}%)")
             else:
                 # Verificación por monotonía: el % que pasa no decrece al subir abertura
                 finer = [val for k, (_, val) in pasa_map.items() if k < ab]
@@ -164,12 +166,12 @@ class Granulometria:
                     lb = max(finer)
                     desv = round(lb - lmax, 2)
                     max_desv = max(max_desv, desv)
-                    observaciones.append(f"{ab:g} mm (>= {lb:.1f}% > {lmax:.0f}%)")
+                    observaciones.append(f"{fmt_g(ab)} mm (>= {fmt_num(lb, 1)}% > {fmt_num(lmax, 0)}%)")
                 elif coarser and min(coarser) < (lmin - 0.5):
                     ub = min(coarser)
                     desv = round(lmin - ub, 2)
                     max_desv = max(max_desv, desv)
-                    observaciones.append(f"{ab:g} mm (<= {ub:.1f}% < {lmin:.0f}%)")
+                    observaciones.append(f"{fmt_g(ab)} mm (<= {fmt_num(ub, 1)}% < {fmt_num(lmin, 0)}%)")
 
         cumple = (len(observaciones) == 0) and (medidos >= 3)
         score_centro = round(sum(dist_centro) / len(dist_centro), 2) if dist_centro else 999.0
@@ -228,9 +230,20 @@ class Granulometria:
                 "es_fondo": es_fondo,
             })
 
-        self.df = pd.DataFrame(filas)
+        self.df = TablaCivilLab(
+            filas,
+            precisiones={
+                "abertura_mm": 3,
+                "peso_retenido_g": 1,
+                "porc_retenido_parcial": 2,
+                "porc_retenido_acum": 2,
+                "porc_que_pasa": 2,
+                "lim_min": 0,
+                "lim_max": 0,
+            },
+        )
 
-        # 2. Módulo de Finura (ASTM C136-19 num. 9.2)
+        # 2. Módulo de Finura (ASTM C136/C136M-19 num. 9.2)
         suma_ra_mf = 0.0
         tamices_mf_usados = []
         tamices_presentes = {}
@@ -255,7 +268,7 @@ class Granulometria:
             if not encontrado:
                 if self.tipo == "grueso" and ab_std < min_abertura_ensayada:
                     suma_ra_mf += ra_del_mas_fino
-                    tamices_mf_usados.append((f"[{ab_std} mm omis.]", ra_del_mas_fino))
+                    tamices_mf_usados.append((f"[{fmt_g(ab_std)} mm omis.]", ra_del_mas_fino))
 
         self.modulo_finura = round(suma_ra_mf / 100.0, 2)
         self.tamices_mf_usados = tamices_mf_usados
@@ -353,7 +366,7 @@ class Granulometria:
         if self.tipo == "fino":
             return (
                 "fino",
-                "Agregado fino: aplica el huso único de NTP 400.037:2025 Tabla 1 / ASTM C33 núm. 6.1.",
+                "Agregado fino: aplica el huso único de NTP 400.037:2025 Tabla 1 / ASTM C33/C33M-24 núm. 6.1.",
             )
 
         tmn_norm = self._normalizar_tamiz(self.tamano_maximo_nominal)
@@ -383,25 +396,25 @@ class Granulometria:
             return (
                 mejor,
                 f"Ninguno de los 15 husos cumple al 100 %. Para el TMN {self.tamano_maximo_nominal}, el Huso {mejor} "
-                f"es el referente más cercano (desviación máx. {evals[mejor]['max_desv']:.1f} %); requiere verificación "
+                f"es el referente más cercano (desviación máx. {fmt_num(evals[mejor]['max_desv'], 1)} %); requiere verificación "
                 f"con diseño de mezcla según NTP 400.037:2025 Tabla 3.",
             )
 
         mejor = min(evals.keys(), key=lambda c: (evals[c]["max_desv"], evals[c]["score_centro"]))
         return (
             mejor,
-            f"Ninguno de los 15 husos cumple exactamente; el Huso {mejor} presenta la menor desviación máxima ({evals[mejor]['max_desv']:.1f} %).",
+            f"Ninguno de los 15 husos cumple exactamente; el Huso {mejor} presenta la menor desviación máxima ({fmt_num(evals[mejor]['max_desv'], 1)} %).",
         )
 
-    def tabla_comparacion_husos(self) -> pd.DataFrame:
-        """Compara la muestra contra todos los husos ASTM C33 / NTP 400.037 y explica cada ajuste."""
+    def tabla_comparacion_husos(self) -> TablaCivilLab:
+        """Compara la muestra contra todos los husos ASTM C33/C33M-24 / NTP 400.037:2025 y explica cada ajuste."""
         if self.tipo == "fino":
             estado = "CUMPLE" if self.cumple_huso else "NO CUMPLE"
             obs = "—" if self.cumple_huso else "; ".join(
-                f"{d['tamiz']}: {d['obtenido']:.1f}% ({d['min_norma']:.0f}-{d['max_norma']:.0f}%)"
+                f"{d['tamiz']}: {fmt_num(d['obtenido'], 1)}% ({fmt_num(d['min_norma'], 0)}-{fmt_num(d['max_norma'], 0)}%)"
                 for d in self.discrepancias_huso
             )
-            return pd.DataFrame([{
+            return TablaCivilLab([{
                 "Huso N.°": "Tabla 1 (Fino)",
                 "TMN Esperado": '3/8" (9,5 mm)',
                 "Coincide TMN": "Sí",
@@ -411,7 +424,7 @@ class Granulometria:
                 ),
                 "Tamices Observados": obs,
                 "Uso Recomendado en Obra": "Morteros y concretos en general (MF recomendable 2,30 a 3,10)",
-            }])
+            }], precisiones={"Desv. Máx. (%)": 1})
 
         tmn_norm = self._normalizar_tamiz(self.tamano_maximo_nominal)
         candidatos_tmn = set(HUSOS_POR_TMN.get(tmn_norm, []))
@@ -442,7 +455,7 @@ class Granulometria:
         df_comp = pd.DataFrame(filas).sort_values(
             ["_ord_cumple", "_ord_tmn", "Desv. Máx. (%)", "_ord_score"]
         ).drop(columns=["_ord_cumple", "_ord_tmn", "_ord_score"]).reset_index(drop=True)
-        return df_comp
+        return TablaCivilLab(df_comp, precisiones={"Desv. Máx. (%)": 1})
 
     def _interpolar_diametro(self, p_target: float) -> Optional[float]:
         """Calcula el diámetro D_p en mm para un porcentaje pasante target."""
@@ -466,26 +479,26 @@ class Granulometria:
 
         return None
 
-    def tabla_resumen(self) -> pd.DataFrame:
+    def tabla_resumen(self) -> TablaCivilLab:
         """Retorna una tabla formateada para presentación y reporte."""
-        df_out = self.df.copy()
+        df_out = pd.DataFrame(self.df.copy())
         df_out["Abertura (mm)"] = df_out["abertura_mm"].apply(
-            lambda x: f"{x:.3f}" if pd.notnull(x) else "—"
+            lambda x: fmt_num(x, 3) if pd.notnull(x) else "—"
         )
-        df_out["Retenido (g)"] = df_out["peso_retenido_g"].apply(lambda x: f"{x:.1f}")
-        df_out["% Retenido"] = df_out["porc_retenido_parcial"].apply(lambda x: f"{x:.1f}%")
+        df_out["Retenido (g)"] = df_out["peso_retenido_g"].apply(lambda x: fmt_num(x, 1))
+        df_out["% Retenido"] = df_out["porc_retenido_parcial"].apply(lambda x: f"{fmt_num(x, 1)}%")
         df_out["% Ret. Acum."] = df_out["porc_retenido_acum"].apply(
-            lambda x: f"{x:.1f}%" if pd.notnull(x) else "—"
+            lambda x: f"{fmt_num(x, 1)}%" if pd.notnull(x) else "—"
         )
         df_out["% Pasa"] = df_out["porc_que_pasa"].apply(
-            lambda x: f"{x:.1f}%" if pd.notnull(x) else "—"
+            lambda x: f"{fmt_num(x, 1)}%" if pd.notnull(x) else "—"
         )
 
         def fmt_lim(row):
             if pd.notnull(row["lim_min"]) and pd.notnull(row["lim_max"]):
                 if row["lim_min"] == row["lim_max"]:
-                    return f"{row['lim_min']:.0f}%"
-                return f"{row['lim_min']:.0f}% - {row['lim_max']:.0f}%"
+                    return f"{fmt_num(row['lim_min'], 0)}%"
+                return f"{fmt_num(row['lim_min'], 0)}% - {fmt_num(row['lim_max'], 0)}%"
             return "—"
 
         df_out["Huso Norma"] = df_out.apply(fmt_lim, axis=1)
@@ -499,31 +512,35 @@ class Granulometria:
             "% Pasa",
             "Huso Norma",
         ]
-        return df_out[cols].rename(columns={"tamiz": "Tamiz"})
+        return TablaCivilLab(df_out[cols].rename(columns={"tamiz": "Tamiz"}))
 
     def diagnostico_tecnico(self) -> str:
         """Genera un reporte técnico de conformidad normativa."""
         lineas = [
             f"=== EVALUACIÓN NORMATIVA — GRANULOMETRÍA ({self.tipo.upper()}) ===",
             f"Cantera / Procedencia: {self.cantera} | Muestra: {self.muestra_id} | Fecha: {self.fecha}",
-            f"Masa seca inicial: {self.masa_seca_inicial:.1f} g | Fino lavado malla N° 200: {self.pasa_lavado_200:.1f} g ({self.pasa_lavado_200/self.masa_seca_inicial*100:.1f}%)" if self.masa_seca_inicial > 0 else f"Masa seca: {self.masa_seca_inicial:.1f} g",
-            f"Control de pérdida en tamizado seco: {self.error_masa_porc:.2f} % (Límite ASTM C136 num. 8.7 <= 0,3 %): "
+            (
+                f"Masa seca inicial: {fmt_num(self.masa_seca_inicial, 1)} g | Fino lavado malla N° 200: {fmt_num(self.pasa_lavado_200, 1)} g ({fmt_num(self.pasa_lavado_200 / self.masa_seca_inicial * 100.0, 1)}%)"
+                if self.masa_seca_inicial > 0
+                else f"Masa seca: {fmt_num(self.masa_seca_inicial, 1)} g"
+            ),
+            f"Control de pérdida en tamizado seco: {fmt_num(self.error_masa_porc, 2)} % (Límite ASTM C136/C136M-19 num. 8.7 <= 0,3 %): "
             + ("CONFORME" if self.cumple_error_masa else "NO CONFORME - REPETIR ENSAYO"),
             "",
             "PARÁMETROS FÍSICOS CALCULADOS:",
-            f"• Módulo de Finura (MF): {self.modulo_finura:.2f}",
+            f"• Módulo de Finura (MF): {fmt_num(self.modulo_finura, 2)}",
         ]
 
         if self.tipo == "fino":
             lineas.append(
-                f"  -> Criterio MF ASTM C33 (2,30 a 3,10): "
-                + ("CONFORME" if self.cumple_mf else f"FUERA DE RANGO ({self.modulo_finura:.2f})")
+                f"  -> Criterio MF ASTM C33/C33M-24 (2,30 a 3,10): "
+                + ("CONFORME" if self.cumple_mf else f"FUERA DE RANGO ({fmt_num(self.modulo_finura, 2)})")
             )
             lineas.append(
-                f"• Máximo retenido entre tamices consecutivos: {self.max_ret_consecutivo:.1f} % ({self.tamiz_max_consecutivo})"
+                f"• Máximo retenido entre tamices consecutivos: {fmt_num(self.max_ret_consecutivo, 1)} % ({self.tamiz_max_consecutivo})"
             )
             lineas.append(
-                f"  -> Criterio ASTM C33 num. 6.2 (<= 45 %): "
+                "  -> Criterio ASTM C33/C33M-24 num. 6.2 (<= 45 %): "
                 + ("CONFORME" if self.cumple_consecutivo else "NO CUMPLE (excede 45 %)")
             )
         else:
@@ -532,7 +549,7 @@ class Granulometria:
             modo = "Automático por TMN" if self._huso_solicitado.lower() == "auto" else "Manual especificado"
             lineas.append(f"• Tamaño Máximo (TM): {self.tamano_maximo}")
             lineas.append(f"• Tamaño Máximo Nominal (TMN): {self.tamano_maximo_nominal}")
-            lineas.append(f"• Huso evaluado ({modo}): Huso N.° {self.huso} ({desc}) [NTP 400.037 / ASTM C33]")
+            lineas.append(f"• Huso evaluado ({modo}): Huso N.° {self.huso} ({desc}) [NTP 400.037:2025 / ASTM C33/C33M-24]")
             lineas.append(f"  -> Uso típico en obra: {uso_huso}")
             lineas.append(f"  -> Criterio de selección: {self.huso_razon_seleccion}")
             if meta.get("nota"):
@@ -542,12 +559,14 @@ class Granulometria:
                     "ACEPTABLE SOLO SI LIBRE DE ARCILLA/PIZARRA (1,0–1,5 %)" if self.pasa_n200_porc <= 1.5
                     else "EXCEDE NOTA B (> 1,5 %)"
                 )
-                lineas.append(f"• Material pasa N° 200 (NTP 400.037:2025 Tabla 3 Nota B / ASTM C33): {self.pasa_n200_porc:.2f} % -> {lim_b}")
+                lineas.append(f"• Material pasa N° 200 (NTP 400.037:2025 Tabla 3 Nota B / ASTM C33/C33M-24): {fmt_num(self.pasa_n200_porc, 2)} % -> {lim_b}")
 
         if self.d10 and self.d60:
-            lineas.append(f"• Diámetros característicos: D10 = {self.d10} mm | D30 = {self.d30} mm | D60 = {self.d60} mm")
+            lineas.append(
+                f"• Diámetros característicos: D10 = {fmt_g(self.d10)} mm | D30 = {fmt_g(self.d30)} mm | D60 = {fmt_g(self.d60)} mm"
+            )
             if self.cu:
-                lineas.append(f"• Coeficientes de gradación: Cu = {self.cu} | Cc = {self.cc}")
+                lineas.append(f"• Coeficientes de gradación: Cu = {fmt_g(self.cu)} | Cc = {fmt_g(self.cc)}")
 
         lineas.append("")
         lineas.append("EVALUACIÓN DEL HUSO GRANULOMÉTRICO:")
@@ -558,8 +577,8 @@ class Granulometria:
             lineas.append(f"[OBSERVADO] La muestra NO CUMPLE en {len(self.discrepancias_huso)} tamiz/tamices:")
             for d in self.discrepancias_huso:
                 lineas.append(
-                    f"   - {d['tamiz']} ({d['abertura_mm']} mm): obtenido {d['obtenido']:.1f} % "
-                    f"(especificado {d['min_norma']:.0f} % a {d['max_norma']:.0f} %)"
+                    f"   - {d['tamiz']} ({fmt_g(d['abertura_mm'])} mm): obtenido {fmt_num(d['obtenido'], 1)} % "
+                    f"(especificado {fmt_num(d['min_norma'], 0)} % a {fmt_num(d['max_norma'], 0)} %)"
                 )
             if self.tipo == "grueso":
                 alt = self.identificar_husos_compatibles()
@@ -567,7 +586,7 @@ class Granulometria:
                     lineas.append(f"  [SUGERENCIA AUTOMÁTICA] Esta granulometría SÍ encaja con el/los Huso(s): {', '.join(alt)}")
                 else:
                     lineas.append(
-                        "  [EXCEPCIÓN NTP 400.037] Se admite fuera de huso solo si existen estudios y diseños de mezcla "
+                        "  [EXCEPCIÓN NTP 400.037:2025] Se admite fuera de huso solo si existen estudios y diseños de mezcla "
                         "que aseguren la resistencia y trabajabilidad requeridas."
                     )
 
@@ -579,7 +598,7 @@ class Granulometria:
 # ==============================================================================
 
 class PesoUnitario:
-    """Ensayo de peso unitario suelto, compactado y vacíos (NTP 400.017 / ASTM C29-17a)."""
+    """Ensayo de peso unitario suelto, compactado y vacíos (NTP 400.017:2020 / ASTM C29/C29M-17a)."""
 
     @classmethod
     def calibrar_volumen(
@@ -654,22 +673,22 @@ class PesoUnitario:
 
     def diagnostico_tecnico(self) -> str:
         lineas = [
-            f"=== PESO UNITARIO Y VACÍOS ({self.tipo.upper()}) — ASTM C29 / NTP 400.017 ===",
-            f"Cantera: {self.cantera} | Volumen calibrado del recipiente: {self.vol_m3*1000:.2f} L ({self.vol_m3:.6f} m³)",
-            f"• Peso Unitario Suelto (PUS):     {self.pus:.1f} kg/m³  [Informar ASTM: {self.pus_norma} kg/m³]",
-            f"• Peso Unitario Compactado (PUC): {self.puc:.1f} kg/m³  [Informar ASTM: {self.puc_norma} kg/m³]",
+            f"=== PESO UNITARIO Y VACÍOS ({self.tipo.upper()}) — ASTM C29/C29M-17a / NTP 400.017:2020 ===",
+            f"Cantera: {self.cantera} | Volumen calibrado del recipiente: {fmt_num(self.vol_m3 * 1000.0, 2)} L ({fmt_num(self.vol_m3, 6)} m³)",
+            f"• Peso Unitario Suelto (PUS):     {fmt_num(self.pus, 1)} kg/m³  [Informar ASTM: {fmt_num(self.pus_norma, 0)} kg/m³]",
+            f"• Peso Unitario Compactado (PUC): {fmt_num(self.puc, 1)} kg/m³  [Informar ASTM: {fmt_num(self.puc_norma, 0)} kg/m³]",
         ]
         if self.puc_sss is not None:
-            lineas.append(f"• Peso Unitario Compactado SSS:   {self.puc_sss:.1f} kg/m³ (con Abs = {self.absorcion_porc:.2f}%)")
+            lineas.append(f"• Peso Unitario Compactado SSS:   {fmt_num(self.puc_sss, 1)} kg/m³ (con Abs = {fmt_num(self.absorcion_porc, 2)}%)")
         if self.vacios_suelto is not None:
-            lineas.append(f"• % Vacíos Suelto (con G_OD={self.pe_od:.3f}):     {self.vacios_suelto:.1f} %  [Informar ASTM: {self.vacios_suelto_norma} %]")
-            lineas.append(f"• % Vacíos Compactado (con G_OD={self.pe_od:.3f}): {self.vacios_compact:.1f} %  [Informar ASTM: {self.vacios_compact_norma} %]")
+            lineas.append(f"• % Vacíos Suelto (con G_OD={fmt_num(self.pe_od, 3)}):     {fmt_num(self.vacios_suelto, 1)} %  [Informar ASTM: {fmt_num(self.vacios_suelto_norma, 0)} %]")
+            lineas.append(f"• % Vacíos Compactado (con G_OD={fmt_num(self.pe_od, 3)}): {fmt_num(self.vacios_compact, 1)} %  [Informar ASTM: {fmt_num(self.vacios_compact_norma, 0)} %]")
         lineas.append(f"• Coherencia física (PUC > PUS): {'CONFORME' if self.coherencia_ok else 'OBSERVADA - Revisar tara o varillado'}")
         return "\n".join(lineas)
 
 
 class PesoEspecificoAbsorcion:
-    """Peso específico y absorción de agregados (NTP 400.021, 400.022 / ASTM C127, C128)."""
+    """Peso específico y absorción de agregados (NTP 400.021:2025, NTP 400.022:2024 / ASTM C127-15, ASTM C128-22)."""
 
     def __init__(
         self,
@@ -716,8 +735,8 @@ class PesoEspecificoAbsorcion:
 
         self.coherencia_ok = (self.pe_aparente >= self.pe_sss >= self.pe_od) and (self.pe_od > 0)
 
-    def comparar_d2s(self, replica: "PesoEspecificoAbsorcion") -> pd.DataFrame:
-        """Verifica criterio d2s un solo operador (ASTM C127 Tabla 1 / ASTM C128 Tabla 1)."""
+    def comparar_d2s(self, replica: "PesoEspecificoAbsorcion") -> TablaCivilLab:
+        """Verifica criterio d2s un solo operador (ASTM C127-15 Tabla 1 / ASTM C128-22 Tabla 1)."""
         limites = (
             {"pe_od": 0.025, "pe_sss": 0.020, "pe_aparente": 0.020, "absorcion_porc": None}
             if self.tipo == "grueso"
@@ -729,34 +748,39 @@ class PesoEspecificoAbsorcion:
             v1 = getattr(self, attr)
             v2 = getattr(replica, attr)
             dif = round(abs(v1 - v2), 3)
-            estado = "Sin d2s en norma" if lim is None else ("CUMPLE" if dif <= lim else f"EXCEDE ({dif} > {lim})")
+            dec_lim = 2 if attr == "absorcion_porc" else 3
+            lim_str = fmt_num(lim, dec_lim) if lim is not None else "—"
+            estado = "Sin d2s en norma" if lim is None else ("CUMPLE" if dif <= lim else f"EXCEDE ({fmt_num(dif, 3)} > {lim_str})")
             filas.append({
                 "Parámetro": nombres[attr],
                 "Ensayo 1": v1,
                 "Ensayo 2": v2,
                 "Diferencia |E1-E2|": dif,
-                "Límite d2s": f"{lim}" if lim is not None else "—",
+                "Límite d2s": lim_str,
                 "Control": estado,
             })
-        return pd.DataFrame(filas)
+        return TablaCivilLab(
+            filas,
+            precisiones={"Ensayo 1": 3, "Ensayo 2": 3, "Diferencia |E1-E2|": 3},
+        )
 
     def diagnostico_tecnico(self) -> str:
-        norma = "ASTM C127 / NTP 400.021" if self.tipo == "grueso" else "ASTM C128 / NTP 400.022"
+        norma = "ASTM C127-15 / NTP 400.021:2025" if self.tipo == "grueso" else "ASTM C128-22 / NTP 400.022:2024"
         return (
             f"=== PESO ESPECÍFICO Y ABSORCIÓN ({self.tipo.upper()}) — {norma} ===\n"
             f"Cantera: {self.cantera} | Fecha: {self.fecha}\n"
-            f"• Volumen de partículas SSS desalojado:        {self.volumen_desalojado_cm3:.2f} cm³\n"
-            f"• Peso Específico de Masa Seco (G_OD):         {self.pe_od:.3f}  [Informar ASTM: {self.pe_od:.2f}]\n"
-            f"• Peso Específico Sat. Sup. Seco (G_SSS):      {self.pe_sss:.3f}  [Informar ASTM: {self.pe_sss:.2f}]\n"
-            f"• Peso Específico Aparente (G_a):              {self.pe_aparente:.3f}  [Informar ASTM: {self.pe_aparente:.2f}]\n"
-            f"• Porcentaje de Absorción (Ab):                {self.absorcion_porc:.2f} % [Informar ASTM: {self.absorcion_porc:.1f} %]\n"
+            f"• Volumen de partículas SSS desalojado:        {fmt_num(self.volumen_desalojado_cm3, 2)} cm³\n"
+            f"• Peso Específico de Masa Seco (G_OD):         {fmt_num(self.pe_od, 3)}  [Informar ASTM: {fmt_num(self.pe_od, 2)}]\n"
+            f"• Peso Específico Sat. Sup. Seco (G_SSS):      {fmt_num(self.pe_sss, 3)}  [Informar ASTM: {fmt_num(self.pe_sss, 2)}]\n"
+            f"• Peso Específico Aparente (G_a):              {fmt_num(self.pe_aparente, 3)}  [Informar ASTM: {fmt_num(self.pe_aparente, 2)}]\n"
+            f"• Porcentaje de Absorción (Ab):                {fmt_num(self.absorcion_porc, 2)} % [Informar ASTM: {fmt_num(self.absorcion_porc, 1)} %]\n"
             f"• Coherencia termodinámica (G_a >= G_SSS >= G_OD): "
             + ("CONFORME" if self.coherencia_ok else "ANOMALÍA DETECTADA - REVISAR PESADAS")
         )
 
 
 class ContenidoHumedad:
-    """Contenido de humedad total evaporable de agregados (NTP 339.185 / ASTM C566-13)."""
+    """Contenido de humedad total evaporable de agregados (NTP 339.185:2021 / ASTM C566-13)."""
 
     def __init__(
         self,
@@ -777,15 +801,15 @@ class ContenidoHumedad:
 
     def diagnostico_tecnico(self) -> str:
         return (
-            f"=== CONTENIDO DE HUMEDAD TOTAL ({self.tipo.upper()}) — ASTM C566 / NTP 339.185 ===\n"
-            f"Cantera: {self.cantera} | Masa húmeda: {self.wh:.1f} g | Masa seca constante: {self.ws:.1f} g\n"
-            f"• Agua evaporada: {self.agua_evaporada_g:.1f} g\n"
-            f"• Contenido de Humedad Natural (w): {self.humedad_porc:.2f} %  [Informar ASTM: {self.humedad_porc:.1f} %]"
+            f"=== CONTENIDO DE HUMEDAD TOTAL ({self.tipo.upper()}) — ASTM C566-13 / NTP 339.185:2021 ===\n"
+            f"Cantera: {self.cantera} | Masa húmeda: {fmt_num(self.wh, 1)} g | Masa seca constante: {fmt_num(self.ws, 1)} g\n"
+            f"• Agua evaporada: {fmt_num(self.agua_evaporada_g, 1)} g\n"
+            f"• Contenido de Humedad Natural (w): {fmt_num(self.humedad_porc, 2)} %  [Informar ASTM: {fmt_num(self.humedad_porc, 1)} %]"
         )
 
 
 class MaterialPasa200:
-    """Material más fino que el tamiz N.° 200 por lavado (NTP 400.018 / ASTM C117-17)."""
+    """Material más fino que el tamiz N.° 200 por lavado (NTP 400.018:2020 / ASTM C117-17)."""
 
     def __init__(
         self,
@@ -799,7 +823,7 @@ class MaterialPasa200:
         """
         uso_concreto:
           - Si tipo == 'fino': 'abrasion' (<= 3,0 %) o 'general' (<= 5,0 %) [NTP 400.037:2025 Tabla 1]
-          - Si tipo == 'grueso': 'general' (<= 1,0 %) o 'triturado_sin_arcilla' (<= 1,5 %) [NTP 400.037:2025 Tabla 3 Nota B / ASTM C33 Tabla 3 Nota B]
+          - Si tipo == 'grueso': 'general' (<= 1,0 %) o 'triturado_sin_arcilla' (<= 1,5 %) [NTP 400.037:2025 Tabla 3 Nota B / ASTM C33/C33M-24 Tabla 3 Nota B]
         """
         self.m1 = float(masa_seca_inicial_g)
         self.m2 = float(masa_seca_lavada_g)
@@ -819,17 +843,17 @@ class MaterialPasa200:
 
     def diagnostico_tecnico(self) -> str:
         return (
-            f"=== MATERIAL MÁS FINO QUE MALLA N.° 200 (75 µm) POR LAVADO ===\n"
+            "=== MATERIAL MÁS FINO QUE MALLA N.° 200 (75 µm) POR LAVADO (NTP 400.018:2020 / ASTM C117-17) ===\n"
             f"Material: {self.tipo.upper()} ({self.cantera}) | Uso: {self.uso}\n"
-            f"Masa seca antes del lavado (B): {self.m1:.1f} g | Masa seca tras lavado (C): {self.m2:.1f} g\n"
-            f"• Porcentaje que pasa malla N.° 200: {self.pasa_200_porc:.2f} %\n"
-            f"• Límite normado NTP 400.037 / ASTM C33: <= {self.limite_norma:.1f} %\n"
-            f"DICTAMEN: " + ("CONFORME" if self.cumple else "EXCEDE LÍMITE NORMADO")
+            f"Masa seca antes del lavado (B): {fmt_num(self.m1, 1)} g | Masa seca tras lavado (C): {fmt_num(self.m2, 1)} g\n"
+            f"• Porcentaje que pasa malla N.° 200: {fmt_num(self.pasa_200_porc, 2)} %\n"
+            f"• Límite normado NTP 400.037:2025 / ASTM C33/C33M-24: <= {fmt_num(self.limite_norma, 1)} %\n"
+            "DICTAMEN: " + ("CONFORME" if self.cumple else "EXCEDE LÍMITE NORMADO")
         )
 
 
 class AbrasionLosAngeles:
-    """Resistencia al desgaste por abrasión en máquina de Los Ángeles (NTP 400.019 / ASTM C131-20)."""
+    """Resistencia al desgaste por abrasión en máquina de Los Ángeles (NTP 400.019:2020 rev. 2026 / ASTM C131/C131M-20)."""
 
     ESFERAS_POR_GRADACION = {
         "A": (12, "5000 ± 25 g"),
@@ -860,7 +884,7 @@ class AbrasionLosAngeles:
         )
         self.desgaste_porc = round(((self.mi - self.mf) / self.mi) * 100.0, 2) if self.mi > 0 else 0.0
 
-        # Criterio oficial NTP 400.037:2025 num. 11.1.1 (excepciones 11.1.3 y 11.4.1; Anexo B.2 para f'c >= 210 kg/cm²) / ASTM C33:
+        # Criterio oficial NTP 400.037:2025 num. 11.1.1 (excepciones 11.1.3 y 11.4.1; Anexo B.2 para f'c >= 210 kgf/cm²) / ASTM C33/C33M-24:
         # Máximo 50 % para concreto general. MTC EG-2013 fija <= 40 % para afirmados/bases viales.
         self.cumple_concreto_ntp = self.desgaste_porc <= 50.0
         self.cumple_concreto_general = self.cumple_concreto_ntp
@@ -870,12 +894,12 @@ class AbrasionLosAngeles:
         t_min = round(self.revoluciones / 33.0, 1)
         t_max = round(self.revoluciones / 30.0, 1)
         return (
-            f"=== DESGASTE POR ABRASIÓN LOS ÁNGELES (NTP 400.019:2020 / ASTM C131-20) ===\n"
+            "=== DESGASTE POR ABRASIÓN LOS ÁNGELES (NTP 400.019:2020 rev. 2026 / ASTM C131/C131M-20) ===\n"
             f"Cantera: {self.cantera} | Gradación: {self.gradacion} ({self.n_esferas} esferas de 46–48 mm | {self.masa_carga_esferas})\n"
-            f"Revoluciones: {self.revoluciones} (a 30–33 rpm, ≈ {t_min:.1f}–{t_max:.1f} min) | Masa inicial: {self.mi:.1f} g | Masa retenida N.° 12: {self.mf:.1f} g\n"
-            f"• Porcentaje de Pérdida por Desgaste: {self.desgaste_porc:.2f} %  [Informar ASTM: {round(self.desgaste_porc)} %]\n"
-            f"• Criterio NTP 400.037:2025 num. 11.1.1 (concreto general <= 50 %; Anexo B.2 para f'c >= 210 kg/cm²): "
+            f"Revoluciones: {self.revoluciones} (a 30–33 rpm, ≈ {fmt_num(t_min, 1)}–{fmt_num(t_max, 1)} min) | Masa inicial: {fmt_num(self.mi, 1)} g | Masa retenida N.° 12: {fmt_num(self.mf, 1)} g\n"
+            f"• Porcentaje de Pérdida por Desgaste: {fmt_num(self.desgaste_porc, 2)} %  [Informar ASTM: {fmt_num(round(self.desgaste_porc), 0)} %]\n"
+            "• Criterio NTP 400.037:2025 num. 11.1.1 (concreto general <= 50 %; Anexo B.2 para f'c >= 210 kgf/cm²): "
             + ("CONFORME" if self.cumple_concreto_ntp else "NO CUMPLE (> 50 %)")
-            + f"\n• Referencia vial MTC EG-2013 (Bases/carpetas asfálticas <= 40 %): "
+            + "\n• Referencia vial MTC EG-2013 (Bases/carpetas asfálticas <= 40 %): "
             + ("CONFORME" if self.cumple_vial_mtc else "NO APTO PARA BASE VIAL (> 40 %)")
         )

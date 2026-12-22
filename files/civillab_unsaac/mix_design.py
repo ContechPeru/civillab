@@ -14,7 +14,7 @@ se toma del RNE E.060, Tabla 5.3 (num. 5.3.2.2).
 
 La norma ACI PRC-211.1-22 está en unidades de pulgada-libra. El cálculo se hace
 en esas unidades, con los valores de sus tablas, y los resultados se convierten
-a kg/m³ y kg/cm². Así, el ejemplo 9.2 de la norma se reproduce sin diferencias.
+a kg/m³ y kgf/cm². Así, el ejemplo 9.2 de la norma se reproduce sin diferencias.
 
 Criterios propios (no están escritos en la norma):
 - La relación a/mc interpolada se trunca a dos decimales (lado conservador);
@@ -28,6 +28,8 @@ import math
 from typing import Dict, Optional
 
 import pandas as pd
+
+from ._formatting import TablaCivilLab, fmt_g, fmt_num
 
 # ---------------------------------------------------------------------------
 # Conversión de unidades
@@ -100,10 +102,10 @@ VOLUMEN_GRUESO = {
 
 
 def resistencia_promedio_requerida_e060(fc_kg_cm2: float) -> float:
-    """f'cr sin registro de ensayos, RNE E.060 Tabla 5.3 (num. 5.3.2.2). Entrada y salida en kg/cm².
+    """f'cr sin registro de ensayos, RNE E.060 Tabla 5.3 (num. 5.3.2.2). Entrada y salida en kgf/cm².
 
     La tabla está en MPa (f'c < 21: +7,0; 21 a 35: +8,5; > 35: 1,1 f'c + 5,0). Se aplica con la
-    equivalencia nominal 1 MPa = 10 kg/cm², de modo que f'c = 210 kg/cm² corresponde a 21 MPa.
+    equivalencia nominal 1 MPa = 10 kgf/cm², de modo que f'c = 210 kgf/cm² corresponde a 21 MPa.
     """
     fc = float(fc_kg_cm2)
     if fc < 210.0:
@@ -124,14 +126,14 @@ class DisenoMezclaACI211:
     """Diseño de mezcla de concreto de peso normal según ACI PRC-211.1-22.
 
     Parámetros principales (unidades del laboratorio):
-        fc_kg_cm2: resistencia especificada f'c.
+        fc_kg_cm2: resistencia especificada f'c (kgf/cm²).
         asentamiento_pulg: asentamiento de diseño (1 a 7 pulg).
         tmn: tamaño máximo nominal del agregado grueso ("3/8", "1/2", "3/4", "1", "1-1/2", "2", "3").
         modulo_finura: módulo de finura del agregado fino (2,40 a 3,00).
-        puc_grueso_kg_m3: peso unitario compactado seco del agregado grueso (ASTM C29).
-        g_sss_grueso, g_sss_fino: peso específico saturado con superficie seca (ASTM C127 / C128).
+        puc_grueso_kg_m3: peso unitario compactado seco del agregado grueso (ASTM C29/C29M-17a / NTP 400.017:2020).
+        g_sss_grueso, g_sss_fino: peso específico saturado con superficie seca (ASTM C127-15 / NTP 400.021:2025; ASTM C128-22 / NTP 400.022:2024).
         abs_grueso_pct, abs_fino_pct: absorción, %.
-        humedad_grueso_pct, humedad_fino_pct: humedad total (ASTM C566), %. Si se omiten, no se corrige.
+        humedad_grueso_pct, humedad_fino_pct: humedad total (ASTM C566-13 / NTP 339.185:2021), %. Si se omiten, no se corrige.
         pe_cemento: peso específico del cemento (dato del fabricante; 3,15 es el del ejemplo de la norma).
         aire_incorporado: True si el concreto lleva aire incorporado; `exposicion` = "F1", "F2" o "F3".
         fcr_kg_cm2: resistencia promedio requerida; si se omite, RNE E.060 Tabla 5.3.
@@ -240,7 +242,7 @@ class DisenoMezclaACI211:
         puntos = WCM_CON_AIRE if self.aire_incorporado else WCM_SIN_AIRE
         if not puntos[0][0] <= fcr_psi <= puntos[-1][0]:
             raise ValueError(
-                f"f'cr = {self.fcr:.0f} kg/cm² ({fcr_psi:.0f} psi) está fuera de la Tabla 5.3.4 "
+                f"f'cr = {fmt_num(self.fcr, 0)} kgf/cm² ({fmt_num(fcr_psi, 0)} psi) está fuera de la Tabla 5.3.4 "
                 f"({puntos[0][0]} a {puntos[-1][0]} psi)."
             )
         wcm_resistencia = math.floor(_interpolar(fcr_psi, puntos) * 100 + 1e-9) / 100
@@ -295,7 +297,7 @@ class DisenoMezclaACI211:
             self.agua_tanda = agua_h * k
 
     # ------------------------------------------------------------------
-    def tabla_diseno(self) -> pd.DataFrame:
+    def tabla_diseno(self) -> TablaCivilLab:
         """Pesos y volúmenes absolutos por m³ de concreto, agregados en condición SSS (paso 8)."""
         v = {k: x / FT3_POR_YD3 for k, x in self._vol_ft3.items()}
         filas = [
@@ -310,7 +312,10 @@ class DisenoMezclaACI211:
         df = pd.concat([df, total], ignore_index=True)
         df["Peso (kg/m³)"] = df["Peso (kg/m³)"].round(0)
         df["Volumen absoluto (m³)"] = df["Volumen absoluto (m³)"].round(4)
-        return df
+        return TablaCivilLab(
+            df,
+            precisiones={"Peso (kg/m³)": 0, "Volumen absoluto (m³)": 4},
+        )
 
     def _pesos_obra(self) -> Dict[str, float]:
         if self.corregido:
@@ -319,7 +324,7 @@ class DisenoMezclaACI211:
         return {"Agua": self.agua, "Cemento": self.cemento,
                 "Agregado grueso (SSS)": self.grueso_sss, "Agregado fino (SSS)": self.fino_sss}
 
-    def tabla_corregida(self) -> pd.DataFrame:
+    def tabla_corregida(self) -> TablaCivilLab:
         """Pesos por m³ corregidos por la humedad de los agregados (num. 4.7.8)."""
         if not self.corregido:
             raise ValueError("Indique humedad_grueso_pct y humedad_fino_pct para corregir por humedad.")
@@ -331,43 +336,52 @@ class DisenoMezclaACI211:
         ]
         df = pd.DataFrame(filas, columns=["Material", "Diseño SSS (kg/m³)", "Corregido por humedad (kg/m³)"])
         total = pd.DataFrame([("Total", df.iloc[:, 1].sum(), df.iloc[:, 2].sum())], columns=df.columns)
-        return pd.concat([df, total], ignore_index=True).round(0)
+        df = pd.concat([df, total], ignore_index=True).round(0)
+        return TablaCivilLab(
+            df,
+            precisiones={"Diseño SSS (kg/m³)": 0, "Corregido por humedad (kg/m³)": 0},
+        )
 
-    def tanda(self, volumen_litros: float) -> pd.DataFrame:
+    def tanda(self, volumen_litros: float) -> TablaCivilLab:
         """Pesos para una tanda de prueba del volumen indicado (litros), con la corrección por humedad si hay datos."""
         if volumen_litros <= 0:
             raise ValueError("El volumen de la tanda debe ser mayor que cero.")
         f = volumen_litros / 1000.0
         filas = [(m, round(p * f, 2)) for m, p in self._pesos_obra().items()]
-        return pd.DataFrame(filas, columns=["Material", f"Peso para {volumen_litros:g} L (kg)"])
+        col_peso = f"Peso para {fmt_g(volumen_litros)} L (kg)"
+        return TablaCivilLab(
+            filas,
+            columns=["Material", col_peso],
+            precisiones={col_peso: 2},
+        )
 
     def proporcion_en_peso(self) -> str:
         """Proporción cemento : fino : grueso / agua por kg de cemento, con los pesos de obra."""
         p = self._pesos_obra()
         valores = list(p.values())
         agua, cemento, grueso, fino = valores[0], valores[1], valores[2], valores[3]
-        return f"1 : {fino / cemento:.2f} : {grueso / cemento:.2f} / {agua / cemento:.2f}"
+        return f"1 : {fmt_num(fino / cemento, 2)} : {fmt_num(grueso / cemento, 2)} / {fmt_num(agua / cemento, 2)}"
 
     def diagnostico_tecnico(self) -> str:
         tipo_aire = f"incorporado, exposición {self.exposicion}" if self.aire_incorporado else "atrapado"
         lineas = [
             "=== DISEÑO DE MEZCLA — ACI PRC-211.1-22 ===",
             (self.descripcion + "\n" if self.descripcion else "")
-            + f"f'c = {self.fc:.0f} kg/cm² | f'cr = {self.fcr:.0f} kg/cm² ({self.origen_fcr})",
-            f"Asentamiento: {self.asentamiento_pulg:g} pulg (fila «{self.rango_asentamiento}») | TMN: {self.tmn} pulg | MF del fino: {self.mf:.2f}",
-            f"• Paso 3 — Agua: {self.agua:.0f} kg/m³ (Tabla 5.3.3"
-            + (f", ajuste {self.ajuste_agua_pct:+.0f} % por Tabla 5.3.3.1" if self.ajuste_agua_pct else "")
-            + f") | Aire {tipo_aire}: {self.aire_pct:.1f} %",
-            f"• Paso 4 — a/mc = {self.wcm:.2f} (Tabla 5.3.4; gobierna la {self.gobierna})",
-            f"• Paso 5 — Cemento: {self.cemento:.0f} kg/m³ ({self.bolsas_por_m3:.1f} bolsas de 42,5 kg)",
-            f"• Paso 6 — Agregado grueso: b/b0 = {self.b_b0:.3f} (Tabla 5.3.6) -> {self.grueso_sss:.0f} kg/m³ (SSS)",
-            f"• Paso 7 — Agregado fino: {self.fino_sss:.0f} kg/m³ (SSS), por volúmenes absolutos",
-            f"• Peso unitario teórico del concreto: {self.densidad_teorica:.0f} kg/m³",
+            + f"f'c = {fmt_num(self.fc, 0)} kgf/cm² | f'cr = {fmt_num(self.fcr, 0)} kgf/cm² ({self.origen_fcr})",
+            f"Asentamiento: {fmt_g(self.asentamiento_pulg)} pulg (fila «{self.rango_asentamiento}») | TMN: {self.tmn} pulg | MF del fino: {fmt_num(self.mf, 2)}",
+            f"• Paso 3 — Agua: {fmt_num(self.agua, 0)} kg/m³ (Tabla 5.3.3"
+            + (f", ajuste {fmt_num(self.ajuste_agua_pct, 0, signo=True)} % por Tabla 5.3.3.1" if self.ajuste_agua_pct else "")
+            + f") | Aire {tipo_aire}: {fmt_num(self.aire_pct, 1)} %",
+            f"• Paso 4 — a/mc = {fmt_num(self.wcm, 2)} (Tabla 5.3.4; gobierna la {self.gobierna})",
+            f"• Paso 5 — Cemento: {fmt_num(self.cemento, 0)} kg/m³ ({fmt_num(self.bolsas_por_m3, 1)} bolsas de 42,5 kg)",
+            f"• Paso 6 — Agregado grueso: b/b0 = {fmt_num(self.b_b0, 3)} (Tabla 5.3.6) -> {fmt_num(self.grueso_sss, 0)} kg/m³ (SSS)",
+            f"• Paso 7 — Agregado fino: {fmt_num(self.fino_sss, 0)} kg/m³ (SSS), por volúmenes absolutos",
+            f"• Peso unitario teórico del concreto: {fmt_num(self.densidad_teorica, 0)} kg/m³",
         ]
         if self.corregido:
             lineas += [
-                f"• Corrección por humedad (num. 4.7.8): agua libre de los agregados = {self.agua_libre:+.0f} kg/m³",
-                f"  Agua a añadir: {self.agua_tanda:.0f} kg/m³ | Grueso húmedo: {self.grueso_humedo:.0f} kg/m³ | Fino húmedo: {self.fino_humedo:.0f} kg/m³",
+                f"• Corrección por humedad (num. 4.7.8): agua libre de los agregados = {fmt_num(self.agua_libre, 0, signo=True)} kg/m³",
+                f"  Agua a añadir: {fmt_num(self.agua_tanda, 0)} kg/m³ | Grueso húmedo: {fmt_num(self.grueso_humedo, 0)} kg/m³ | Fino húmedo: {fmt_num(self.fino_humedo, 0)} kg/m³",
             ]
         lineas.append(f"• Proporción en peso (cemento : fino : grueso / agua): {self.proporcion_en_peso()}")
         lineas.append("Nota: es una mezcla de prueba. ACI PRC-211.1-22 (num. 5.3.9) pide verificarla y ajustarla con una tanda de laboratorio.")

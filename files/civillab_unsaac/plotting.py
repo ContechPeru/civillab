@@ -11,6 +11,7 @@ from matplotlib.ticker import FixedLocator, NullLocator
 import numpy as np
 
 from .standards import HUSOS_AGREGADO_GRUESO, HUSOS_DESCRIPCION, TAMICES_INFO
+from ._formatting import coma_formatter, fmt_g, fmt_num
 
 # Estilo visual corporativo e institucional
 AZUL_UNSAAC = "#1F3864"
@@ -98,7 +99,7 @@ def graficar_granulometria(
     # Etiquetas con los valores de porcentaje que pasa sobre cada punto
     for xi, yi in zip(x, y):
         ax.annotate(
-            f"{yi:.1f}%",
+            f"{fmt_num(yi, 1)}%",
             (xi, yi),
             textcoords="offset points",
             xytext=(0, 7),
@@ -114,13 +115,14 @@ def graficar_granulometria(
     ax.xaxis.set_minor_locator(NullLocator())
 
     etiquetas_x = [
-        f"{row['tamiz']}\n({row['abertura_mm']:.3f} mm)" if row['abertura_mm'] < 1.0
-        else f"{row['tamiz']}\n({row['abertura_mm']:.2f} mm)"
+        f"{row['tamiz']}\n({fmt_num(row['abertura_mm'], 3)} mm)" if row['abertura_mm'] < 1.0
+        else f"{row['tamiz']}\n({fmt_num(row['abertura_mm'], 2)} mm)"
         for _, row in tamices_plot.iterrows()
     ]
     ax.set_xticklabels(etiquetas_x, fontsize=7.5)
 
     ax.set_yticks(range(0, 101, 10))
+    ax.yaxis.set_major_formatter(coma_formatter(0))
     ax.tick_params(axis="y", labelsize=8)
 
     ax.grid(True, which="major", color=GRIS_FONDO_GRID, lw=0.6, ls="-")
@@ -132,13 +134,13 @@ def graficar_granulometria(
     # Título principal
     if titulo is None:
         tipo_str = "AGREGADO FINO" if granulometria.tipo == "fino" else "AGREGADO GRUESO"
-        titulo = f"CURVA GRANULOMÉTRICA — {tipo_str}\nNTP 400.012:2021 / ASTM C136-19"
+        titulo = f"CURVA GRANULOMÉTRICA — {tipo_str}\nNTP 400.012:2021 / ASTM C136/C136M-19"
     ax.set_title(titulo, fontsize=10.5, fontweight="bold", pad=12, color=AZUL_UNSAAC)
 
     # Cuadro informativo con parámetros de diseño en esquina
     param_text = [
         f"Cantera: {granulometria.cantera}",
-        f"Módulo de Finura (MF): {granulometria.modulo_finura:.2f}",
+        f"Módulo de Finura (MF): {fmt_num(granulometria.modulo_finura, 2)}",
     ]
     if granulometria.tipo == "grueso":
         param_text.append(f"Huso evaluado: N.° {granulometria.huso}")
@@ -147,12 +149,12 @@ def graficar_granulometria(
         if granulometria.tamano_maximo_nominal:
             param_text.append(f"TMN: {granulometria.tamano_maximo_nominal}")
     else:
-        param_text.append(f"Ret. máx. consec.: {granulometria.max_ret_consecutivo:.1f}%")
+        param_text.append(f"Ret. máx. consec.: {fmt_num(granulometria.max_ret_consecutivo, 1)}%")
 
     if granulometria.d10 and granulometria.d60:
-        param_text.append(f"D10: {granulometria.d10:.2f} mm | D60: {granulometria.d60:.2f} mm")
+        param_text.append(f"D10: {fmt_num(granulometria.d10, 2)} mm | D60: {fmt_num(granulometria.d60, 2)} mm")
         if granulometria.cu:
-            param_text.append(f"Cu: {granulometria.cu:.2f}")
+            param_text.append(f"Cu: {fmt_num(granulometria.cu, 2)}")
 
     dictamen = "CUMPLE HUSO" if granulometria.cumple_huso else "FUERA DE HUSO"
     param_text.append(f"Dictamen: {dictamen}")
@@ -180,7 +182,7 @@ def graficar_granulometria(
     if guardar_ruta:
         ruta = Path(guardar_ruta)
         ruta.parent.mkdir(parents=True, exist_ok=True)
-        fig.savefig(ruta, dpi=dpi)
+        fig.savefig(ruta, dpi=dpi, bbox_inches="tight", pad_inches=0.15)
 
     if mostrar and matplotlib.get_backend().lower() != "agg":
         plt.show()
@@ -197,7 +199,7 @@ def graficar_comparacion_husos(
     figsize: tuple = (9.2, 5.4),
     dpi: int = 300,
 ) -> plt.Figure:
-    """Compara gráficamente varias bandas de husos gruesos ASTM C33 / NTP 400.037 y, opcionalmente, una muestra.
+    """Compara gráficamente varias bandas de husos gruesos ASTM C33/C33M-24 / NTP 400.037:2025 y, opcionalmente, una muestra.
 
     Args:
         husos: Lista de códigos de huso (p. ej. ['57', '67', '7']). Por defecto ['57', '67', '7'].
@@ -284,11 +286,12 @@ def graficar_comparacion_husos(
     ax.xaxis.set_major_locator(FixedLocator(aberturas_sorted))
     ax.xaxis.set_minor_locator(NullLocator())
     etiquetas_x = [
-        f"{ab_a_tamiz.get(ab, f'{ab:g}')}\n({ab:g} mm)"
+        f"{ab_a_tamiz.get(ab, fmt_g(ab))}\n({fmt_g(ab)} mm)"
         for ab in aberturas_sorted
     ]
     ax.set_xticklabels(etiquetas_x, fontsize=7.2)
     ax.set_yticks(range(0, 101, 10))
+    ax.yaxis.set_major_formatter(coma_formatter(0))
     ax.tick_params(axis="y", labelsize=8)
     ax.grid(True, which="major", color=GRIS_FONDO_GRID, lw=0.6, ls="-")
     ax.set_xlabel("Tamiz y abertura nominal (mm) — Escala logarítmica", fontsize=9, fontweight="bold")
@@ -309,7 +312,7 @@ def graficar_comparacion_husos(
     if guardar_ruta:
         ruta = Path(guardar_ruta)
         ruta.parent.mkdir(parents=True, exist_ok=True)
-        fig.savefig(ruta, dpi=dpi)
+        fig.savefig(ruta, dpi=dpi, bbox_inches="tight", pad_inches=0.15)
 
     if mostrar and matplotlib.get_backend().lower() != "agg":
         plt.show()
@@ -325,7 +328,7 @@ def graficar_fraguado_vicat(
     figsize: tuple = (8.0, 4.8),
     dpi: int = 300,
 ) -> plt.Figure:
-    """Genera la curva de penetración de aguja de Vicat vs. tiempo (NTP 334.006 / ASTM C191)."""
+    """Genera la curva de penetración de aguja de Vicat vs. tiempo (NTP 334.006:2024 / ASTM C191-21)."""
     fig, ax = plt.subplots(figsize=figsize, dpi=dpi)
 
     tiempos = vicat.tiempos_min
@@ -334,32 +337,36 @@ def graficar_fraguado_vicat(
     # Curva experimental
     ax.plot(tiempos, penetraciones, 'o-', color=AZUL_LINEA, lw=2.0, ms=6, label='Penetración aguja Vicat (mm)', zorder=4)
 
-    # Línea normativa de fraguado inicial (25.0 mm)
-    ax.axhline(25.0, color=ROJO_ALERTA, ls='--', lw=1.5, label='Límite Fraguado Inicial (25.0 mm)', zorder=3)
-    # Línea normativa de fraguado final (0.5 mm)
-    ax.axhline(0.5, color='#7030A0', ls=':', lw=1.3, label='Fraguado Final (<= 0.5 mm)', zorder=3)
+    # Línea normativa de fraguado inicial (25,0 mm)
+    ax.axhline(25.0, color=ROJO_ALERTA, ls='--', lw=1.5, label='Límite Fraguado Inicial (25,0 mm)', zorder=3)
+    # Línea normativa de fraguado final (0,5 mm)
+    ax.axhline(0.5, color='#7030A0', ls=':', lw=1.3, label='Fraguado Final (<= 0,5 mm)', zorder=3)
 
     if vicat.tiempo_inicial_min:
         ax.axvline(vicat.tiempo_inicial_min, color=ROJO_ALERTA, ls=':', lw=1.2, alpha=0.7)
-        ax.plot(vicat.tiempo_inicial_min, 25.0, 's', color=ROJO_ALERTA, ms=8, label=f't_inicial = {vicat.tiempo_inicial_min:.1f} min', zorder=5)
+        ax.plot(vicat.tiempo_inicial_min, 25.0, 's', color=ROJO_ALERTA, ms=8, label=f't_inicial = {fmt_num(vicat.tiempo_inicial_min, 1)} min', zorder=5)
 
     ax.set_xlabel('Tiempo transcurrido desde contacto agua-cemento (minutos)', fontsize=9, fontweight='bold', color=AZUL_UNSAAC)
     ax.set_ylabel('Penetración de la aguja (mm)', fontsize=9, fontweight='bold', color=AZUL_UNSAAC)
-    
-    t_title = titulo or f'CURVA DE TIEMPO DE FRAGUADO VICAT — NTP 334.006 / ASTM C191\n{vicat.tipo_cemento} ({vicat.muestra_id})'
+    ax.xaxis.set_major_formatter(coma_formatter())
+    ax.yaxis.set_major_formatter(coma_formatter())
+
+    t_title = titulo or f'CURVA DE TIEMPO DE FRAGUADO VICAT — NTP 334.006:2024 / ASTM C191-21\n{vicat.tipo_cemento} ({vicat.muestra_id})'
     ax.set_title(t_title, fontsize=10, fontweight='bold', color=AZUL_UNSAAC, pad=10)
 
     ax.set_ylim(-1, max(penetraciones) + 5)
     ax.grid(True, linestyle='--', alpha=0.5, color=GRIS_FONDO_GRID)
     ax.legend(loc='upper right', fontsize=8, framealpha=0.95)
 
-    # Cuadro informativo (NTP 334.009 / NTP 334.090: límite mínimo y máximo en fraguado inicial; final informativo)
+    # Cuadro informativo (NTP 334.009:2025 / NTP 334.090:2025: límite mínimo y máximo en fraguado inicial; final informativo)
     max_ini = getattr(vicat, "max_inicial_norma", 420.0)
     cumple_vicat = getattr(vicat, "cumple_norma", bool(vicat.tiempo_inicial_min and 45 <= vicat.tiempo_inicial_min <= max_ini))
+    agua_pct = getattr(vicat, "agua_consistencia_porc", getattr(vicat, "agua_normal_porc", 27.5))
+    agua_ml = getattr(vicat, "agua_consistencia_ml", getattr(vicat, "agua_normal_ml", 178.8))
     info = [
-        f'Agua normal: {getattr(vicat, "agua_consistencia_porc", getattr(vicat, "agua_normal_porc", 27.5)):.1f} % ({getattr(vicat, "agua_consistencia_ml", getattr(vicat, "agua_normal_ml", 178.8)):.1f} mL)',
-        f'Fraguado Inicial: {vicat.tiempo_inicial_min:.0f} min (Norma: 45 a {max_ini:.0f} min)',
-        f'Fraguado Final:   {vicat.tiempo_final_min:.0f} min (Solo informativo)',
+        f'Agua normal: {fmt_num(agua_pct, 1)} % ({fmt_num(agua_ml, 1)} mL)',
+        f'Fraguado Inicial: {fmt_num(vicat.tiempo_inicial_min, 0)} min (Norma: 45 a {fmt_num(max_ini, 0)} min)',
+        f'Fraguado Final:   {fmt_num(vicat.tiempo_final_min, 0)} min (Solo informativo)',
         f'Dictamen: {"[CONFORME]" if cumple_vicat else "[NO CUMPLE]"}'
     ]
     props = dict(boxstyle='square,pad=0.6', facecolor='#F2F4F7', edgecolor=AZUL_UNSAAC, alpha=0.95)
@@ -369,7 +376,7 @@ def graficar_fraguado_vicat(
     if guardar_ruta:
         ruta = Path(guardar_ruta)
         ruta.parent.mkdir(parents=True, exist_ok=True)
-        fig.savefig(ruta, dpi=dpi)
+        fig.savefig(ruta, dpi=dpi, bbox_inches="tight", pad_inches=0.15)
     if mostrar and matplotlib.get_backend().lower() != "agg":
         plt.show()
     return fig
@@ -383,7 +390,7 @@ def graficar_rotura_compresion(
     figsize: tuple = (8.5, 4.8),
     dpi: int = 300,
 ) -> plt.Figure:
-    """Genera el gráfico de barras y evaluación de resistencia a compresión f'c (ASTM C39 / RNE E.060)."""
+    """Genera el gráfico de barras y evaluación de resistencia a compresión f'c (ASTM C39/C39M-23 / NTP 339.034:2025 / RNE E.060)."""
     fig, ax = plt.subplots(figsize=figsize, dpi=dpi)
     df = compresion_obj.df
 
@@ -397,19 +404,23 @@ def graficar_rotura_compresion(
     # Línea de f'c de diseño y límite individual (RNE E.060 num. 5.6.3.3)
     fc_dis = compresion_obj.fc_diseno
     lim_ind = getattr(compresion_obj, "limite_min_individual", fc_dis - 35.0 if fc_dis <= 350.0 else 0.90 * fc_dis)
-    lbl_ind = "f\'c - 35" if fc_dis <= 350.0 else "0.90 f\'c"
-    ax.axhline(fc_dis, color=ROJO_ALERTA, ls='--', lw=1.8, label=f"f\'c Diseño = {fc_dis:.0f} kg/cm²", zorder=4)
-    ax.axhline(lim_ind, color='#E67E22', ls=':', lw=1.4, label=f"Límite Individual ({lbl_ind}) = {lim_ind:.0f} kg/cm²", zorder=4)
+    lbl_ind = "f'c - 35" if fc_dis <= 350.0 else "0,90 f'c"
+    ax.axhline(fc_dis, color=ROJO_ALERTA, ls='--', lw=1.8, label=f"f'c Diseño = {fmt_num(fc_dis, 0)} kgf/cm²", zorder=4)
+    ax.axhline(lim_ind, color='#E67E22', ls=':', lw=1.4, label=f"Límite Individual ({lbl_ind}) = {fmt_num(lim_ind, 0)} kgf/cm²", zorder=4)
 
     # Etiquetas encima de las barras
     for bar in bars:
         yval = bar.get_height()
-        ax.text(bar.get_x() + bar.get_width()/2.0, yval + 3.0, f'{yval:.1f}', ha='center', va='bottom', fontsize=8, fontweight='bold', color=AZUL_UNSAAC)
+        ax.text(bar.get_x() + bar.get_width()/2.0, yval + 3.0, fmt_num(yval, 1), ha='center', va='bottom', fontsize=8, fontweight='bold', color=AZUL_UNSAAC)
 
-    ax.set_ylabel('Resistencia a Compresión (kg/cm²)', fontsize=9, fontweight='bold', color=AZUL_UNSAAC)
+    ax.set_ylabel('Resistencia a Compresión (kgf/cm²)', fontsize=9, fontweight='bold', color=AZUL_UNSAAC)
+    ax.yaxis.set_major_formatter(coma_formatter())
     edades_txt = " y ".join(str(int(e)) for e in sorted(set(edades)))
-    t_title = titulo or f"CONTROL DE RESISTENCIA A COMPRESIÓN DEL CONCRETO (ASTM C39 / RNE E.060)\nDiseño f\'c = {fc_dis:.0f} kg/cm² | Edad: {edades_txt} días"
-    ax.set_title(t_title, fontsize=10, fontweight='bold', color=AZUL_UNSAAC, pad=10)
+    t_title = titulo or (
+        "CONTROL DE RESISTENCIA A COMPRESIÓN DEL CONCRETO\n"
+        f"ASTM C39/C39M-23 / NTP 339.034:2025 / RNE E.060 | f'c = {fmt_num(fc_dis, 0)} kgf/cm² ({edades_txt} días)"
+    )
+    ax.set_title(t_title, fontsize=9.5, fontweight='bold', color=AZUL_UNSAAC, pad=10)
 
     ax.set_ylim(0, max(fc_vals) * 1.2)
     ax.grid(axis='y', linestyle='--', alpha=0.5, color=GRIS_FONDO_GRID)
@@ -424,9 +435,9 @@ def graficar_rotura_compresion(
     cumple_i = "CONFORME" if getattr(compresion_obj, "cumple_individual", True) else "NO CUMPLE"
     veredicto = "[APROBADO]" if getattr(compresion_obj, "cumple_rne_e060", True) else "[OBSERVADO]"
     info = [
-        f"Promedio {getattr(compresion_obj, 'edad_control', 28)}d: {prom:.1f} kg/cm² ({porc:.1f}% f'c)",
-        f"Desviación std (s): {s_val:.1f} kg/cm²",
-        f"Coef. Variación (CV): {cv_val:.1f} %",
+        f"Promedio {getattr(compresion_obj, 'edad_control', 28)}d: {fmt_num(prom, 1)} kgf/cm² ({fmt_num(porc, 1)}% f'c)",
+        f"Desviación std (s): {fmt_num(s_val, 1)} kgf/cm²",
+        f"Coef. Variación (CV): {fmt_num(cv_val, 1)} %",
         f"Criterio Promedio >= f'c: {cumple_p}",
         f"Criterio Indiv. >= {lbl_ind}: {cumple_i}",
         f"Dictamen: {veredicto}"
@@ -438,7 +449,7 @@ def graficar_rotura_compresion(
     if guardar_ruta:
         ruta = Path(guardar_ruta)
         ruta.parent.mkdir(parents=True, exist_ok=True)
-        fig.savefig(ruta, dpi=dpi)
+        fig.savefig(ruta, dpi=dpi, bbox_inches="tight", pad_inches=0.15)
     if mostrar and matplotlib.get_backend().lower() != "agg":
         plt.show()
     return fig
@@ -452,7 +463,7 @@ def graficar_calidad_ladrillo(
     figsize: tuple = (9.0, 4.8),
     dpi: int = 300,
 ) -> plt.Figure:
-    """Genera gráficos de variación dimensional y alabeo de ladrillos (RNE E.070 Tabla 1)."""
+    """Genera gráficos de variación dimensional y alabeo de ladrillos (NTP 399.613:2017 / RNE E.070 Tabla 1)."""
     from .masonry import limites_e070_para_clase
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=figsize, dpi=dpi)
@@ -471,11 +482,12 @@ def graficar_calidad_ladrillo(
     b2 = ax1.bar(x + width/2, lim_t4, width, label='Límite Tipo IV (E.070)', color='#F5A623', alpha=0.7, edgecolor='#D48816')
 
     for bar in b1:
-        ax1.text(bar.get_x() + bar.get_width()/2, bar.get_height() + 0.1, f'{bar.get_height():.1f}%', ha='center', va='bottom', fontsize=8, fontweight='bold')
+        ax1.text(bar.get_x() + bar.get_width()/2, bar.get_height() + 0.1, f'{fmt_num(bar.get_height(), 1)}%', ha='center', va='bottom', fontsize=8, fontweight='bold')
 
     ax1.set_xticks(x)
     ax1.set_xticklabels(dims, fontsize=9, fontweight='bold', color=AZUL_UNSAAC)
     ax1.set_ylabel('Variación Dimensional (%)', fontsize=9, fontweight='bold', color=AZUL_UNSAAC)
+    ax1.yaxis.set_major_formatter(coma_formatter())
     ax1.set_title('VARIACIÓN DIMENSIONAL', fontsize=9, fontweight='bold', color=AZUL_UNSAAC)
     ax1.grid(axis='y', linestyle='--', alpha=0.5)
     ax1.legend(loc='upper right', fontsize=7.5)
@@ -489,19 +501,20 @@ def graficar_calidad_ladrillo(
         ax2.axhline(4.0, color='#F5A623', ls='--', lw=1.4, label='Máx. Tipo IV (4 mm)')
         ax2.axhline(6.0, color='#D0021B', ls='--', lw=1.2, label='Máx. Tipo III (6 mm)')
         ax2.set_ylabel('Alabeo Máximo (mm)', fontsize=9, fontweight='bold', color=AZUL_UNSAAC)
-        ax2.set_title('ALABEO EN CARAS (ASTM C67)', fontsize=9, fontweight='bold', color=AZUL_UNSAAC)
+        ax2.yaxis.set_major_formatter(coma_formatter())
+        ax2.set_title('ALABEO EN CARAS (ASTM C67/C67M-23a)', fontsize=9, fontweight='bold', color=AZUL_UNSAAC)
         ax2.tick_params(axis='x', rotation=45, labelsize=7.5)
         ax2.grid(axis='y', linestyle='--', alpha=0.5)
         ax2.legend(loc='upper right', fontsize=7.5)
 
-    t_title = titulo or f'CONTROL DE CALIDAD DE LADRILLOS (RNE E.070 TABLA 1)\n{ladrillo_obj.ladrillera} | Clasificación: {ladrillo_obj.clase}'
+    t_title = titulo or f'CONTROL DE CALIDAD DE LADRILLOS (NTP 399.613:2017 / RNE E.070 TABLA 1)\n{ladrillo_obj.ladrillera} | Clasificación: {ladrillo_obj.clase}'
     fig.suptitle(t_title, fontsize=10, fontweight='bold', color=AZUL_UNSAAC)
 
     fig.tight_layout()
     if guardar_ruta:
         ruta = Path(guardar_ruta)
         ruta.parent.mkdir(parents=True, exist_ok=True)
-        fig.savefig(ruta, dpi=dpi)
+        fig.savefig(ruta, dpi=dpi, bbox_inches="tight", pad_inches=0.15)
     if mostrar and matplotlib.get_backend().lower() != "agg":
         plt.show()
     return fig
@@ -515,7 +528,7 @@ def graficar_humedad_madera(
     figsize: tuple = (7.5, 4.5),
     dpi: int = 300,
 ) -> plt.Figure:
-    """Genera el gráfico de contenido de humedad en madera estructural (NTP 251.010 / RNE E.010)."""
+    """Genera el gráfico de contenido de humedad en madera estructural (NTP 251.010:2020 / ASTM D4442-16 / RNE E.010)."""
     fig, ax = plt.subplots(figsize=figsize, dpi=dpi)
     df = madera_obj.df
 
@@ -530,25 +543,31 @@ def graficar_humedad_madera(
         ax.axhline(8.0, color=ROJO_ALERTA, ls='--', lw=1.6, zorder=4)
         req_txt = "8 % a 12 % (Laminada)"
     else:
-        ax.axhline(22.0, color=ROJO_ALERTA, ls='--', lw=1.8, label='Límite Máximo RNE E.010 (22.0 %)', zorder=4)
+        ax.axhline(22.0, color=ROJO_ALERTA, ls='--', lw=1.8, label='Límite Máximo RNE E.010 (22,0 %)', zorder=4)
         ax.axhline(12.0, color='#2980B9', ls=':', lw=1.4, label='Humedad de Equilibrio Normal (~12 %)', zorder=4)
-        req_txt = "<= 22.0 % (Aserrada)"
+        req_txt = "<= 22,0 % (Aserrada)"
 
     for bar in bars:
-        ax.text(bar.get_x() + bar.get_width()/2, bar.get_height() + 0.3, f'{bar.get_height():.2f}%', ha='center', va='bottom', fontsize=8.5, fontweight='bold', color=AZUL_UNSAAC)
+        ax.text(bar.get_x() + bar.get_width()/2, bar.get_height() + 0.3, f'{fmt_num(bar.get_height(), 2)}%', ha='center', va='bottom', fontsize=8.5, fontweight='bold', color=AZUL_UNSAAC)
 
     ax.set_ylabel('Contenido de Humedad (%)', fontsize=9, fontweight='bold', color=AZUL_UNSAAC)
-    t_title = titulo or f'CONTENIDO DE HUMEDAD EN MADERA (NTP 251.010 / RNE E.010)\nEspecie: {madera_obj.especie} | Procedencia: {madera_obj.procedencia}'
-    ax.set_title(t_title, fontsize=10, fontweight='bold', color=AZUL_UNSAAC, pad=10)
+    ax.yaxis.set_major_formatter(coma_formatter())
+    t_title = titulo or (
+        'CONTENIDO DE HUMEDAD EN MADERA (NTP 251.010:2020 / ASTM D4442-16 / RNE E.010)\n'
+        f'Especie: {madera_obj.especie} | Procedencia: {madera_obj.procedencia}'
+    )
+    ax.set_title(t_title, fontsize=9.0, fontweight='bold', color=AZUL_UNSAAC, pad=10)
 
     max_h = max(hums) if hums else 22.0
     ax.set_ylim(0, max(26.0, max_h * 1.18))
     ax.grid(axis='y', linestyle='--', alpha=0.5, color=GRIS_FONDO_GRID)
     ax.legend(loc='upper right', fontsize=8, framealpha=0.95)
 
+    ch_prom = getattr(madera_obj, "ch_promedio", getattr(madera_obj, "humedad_promedio", 14.48))
+    ch_max = getattr(madera_obj, "ch_max", getattr(madera_obj, "humedad_max", 14.73))
     info = [
-        f'Humedad Promedio: {getattr(madera_obj, "ch_promedio", getattr(madera_obj, "humedad_promedio", 14.48)):.2f} %',
-        f'Humedad Máxima:   {getattr(madera_obj, "ch_max", getattr(madera_obj, "humedad_max", 14.73)):.2f} %',
+        f'Humedad Promedio: {fmt_num(ch_prom, 2)} %',
+        f'Humedad Máxima:   {fmt_num(ch_max, 2)} %',
         f'Requisito RNE E.010: {req_txt}',
         f'Dictamen: {"[CONFORME]" if getattr(madera_obj, "cumple_norma", getattr(madera_obj, "aprobado", True)) else "[NO CUMPLE - OBSERVADA]"}'
     ]
@@ -559,7 +578,7 @@ def graficar_humedad_madera(
     if guardar_ruta:
         ruta = Path(guardar_ruta)
         ruta.parent.mkdir(parents=True, exist_ok=True)
-        fig.savefig(ruta, dpi=dpi)
+        fig.savefig(ruta, dpi=dpi, bbox_inches="tight", pad_inches=0.15)
     if mostrar and matplotlib.get_backend().lower() != "agg":
         plt.show()
     return fig

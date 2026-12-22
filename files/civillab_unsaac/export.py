@@ -12,7 +12,9 @@ from typing import Optional, Union
 import openpyxl
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
+import pandas as pd
 
+from ._formatting import fmt_num
 from .plotting import graficar_granulometria
 
 
@@ -117,7 +119,7 @@ def exportar_ficha_granulometria_excel(
     ws.row_dimensions[3].height = 20
 
     ws.merge_cells("A4:H4")
-    ws["A4"] = "Normativa aplicable: NTP 400.012:2021 / ASTM C136-19 | Husos: NTP 400.037:2025 / ASTM C33-24"
+    ws["A4"] = "Normativa aplicable: NTP 400.012:2021 / ASTM C136/C136M-19 | Husos: NTP 400.037:2025 / ASTM C33/C33M-24"
     ws["A4"].font = Font(name="Calibri", size=9, italic=True, color="555555")
     ws["A4"].alignment = Alignment(horizontal="center", vertical="center")
 
@@ -155,19 +157,19 @@ def exportar_ficha_granulometria_excel(
     # Control de masas
     ws["A9"] = "Masa seca base (g):"
     ws["A9"].font = font_bold
-    ws["B9"] = granulometria.masa_seca_inicial
+    ws["B9"] = float(granulometria.masa_seca_inicial)
     ws["B9"].font = font_regular
     ws["B9"].number_format = "#,##0.0"
 
     ws["D9"] = "Pasa malla 200 por lavado (g):"
     ws["D9"].font = font_bold
-    ws["E9"] = granulometria.pasa_lavado_200
+    ws["E9"] = float(granulometria.pasa_lavado_200)
     ws["E9"].font = font_regular
     ws["E9"].number_format = "#,##0.0"
 
     ws["G9"] = "Error tamizado seco:"
     ws["G9"].font = font_bold
-    ws["H9"] = f"{granulometria.error_masa_porc:.2f}% (<= 0.3%)"
+    ws["H9"] = f"{fmt_num(granulometria.error_masa_porc, 2)}% (<= 0,3%)"
     ws["H9"].font = font_bold
     ws["H9"].fill = fill_ok if granulometria.cumple_error_masa else fill_alert
 
@@ -194,33 +196,39 @@ def exportar_ficha_granulometria_excel(
     current_row = row_start + 1
     for _, item in granulometria.df.iterrows():
         ws.cell(row=current_row, column=1, value=item["tamiz"]).alignment = Alignment(horizontal="center")
-        
-        c2 = ws.cell(row=current_row, column=2, value=item["abertura_mm"])
-        c2.number_format = "0.000" if (item["abertura_mm"] and item["abertura_mm"] < 1) else "0.00"
-        c2.alignment = Alignment(horizontal="right")
 
-        c3 = ws.cell(row=current_row, column=3, value=item["peso_retenido_g"])
+        ab_val = item["abertura_mm"]
+        if pd.notnull(ab_val):
+            ab_f = float(ab_val)
+            c2 = ws.cell(row=current_row, column=2, value=ab_f)
+            c2.number_format = "0.000" if ab_f < 1.0 else "0.00"
+            c2.alignment = Alignment(horizontal="right")
+        else:
+            c2 = ws.cell(row=current_row, column=2, value="—")
+            c2.alignment = Alignment(horizontal="center")
+
+        c3 = ws.cell(row=current_row, column=3, value=float(item["peso_retenido_g"]))
         c3.number_format = "#,##0.0"
         c3.alignment = Alignment(horizontal="right")
 
-        c4 = ws.cell(row=current_row, column=4, value=item["porc_retenido_parcial"] / 100.0)
+        c4 = ws.cell(row=current_row, column=4, value=float(item["porc_retenido_parcial"]) / 100.0)
         c4.number_format = "0.00%"
         c4.alignment = Alignment(horizontal="right")
 
-        c5 = ws.cell(row=current_row, column=5, value=item["porc_retenido_acum"] / 100.0)
+        c5 = ws.cell(row=current_row, column=5, value=float(item["porc_retenido_acum"]) / 100.0)
         c5.number_format = "0.00%"
         c5.alignment = Alignment(horizontal="right")
 
-        c6 = ws.cell(row=current_row, column=6, value=item["porc_que_pasa"] / 100.0)
+        c6 = ws.cell(row=current_row, column=6, value=float(item["porc_que_pasa"]) / 100.0)
         c6.number_format = "0.00%"
         c6.alignment = Alignment(horizontal="right")
 
         # Huso
-        if item["lim_min"] is not None and item["lim_max"] is not None:
+        if pd.notnull(item["lim_min"]) and pd.notnull(item["lim_max"]):
             if item["lim_min"] == item["lim_max"]:
-                huso_str = f"{item['lim_min']:.0f}%"
+                huso_str = f"{fmt_num(item['lim_min'], 0)}%"
             else:
-                huso_str = f"{item['lim_min']:.0f}% - {item['lim_max']:.0f}%"
+                huso_str = f"{fmt_num(item['lim_min'], 0)}% - {fmt_num(item['lim_max'], 0)}%"
             c7 = ws.cell(row=current_row, column=7, value=huso_str)
             c7.alignment = Alignment(horizontal="center")
 
@@ -247,7 +255,7 @@ def exportar_ficha_granulometria_excel(
     # Fila de Totales
     ws.cell(row=current_row, column=1, value="TOTAL (Σ)").font = font_bold
     ws.cell(row=current_row, column=1).alignment = Alignment(horizontal="center")
-    ws.cell(row=current_row, column=3, value=granulometria.masa_tamizada_seco).number_format = "#,##0.0"
+    ws.cell(row=current_row, column=3, value=float(granulometria.masa_tamizada_seco)).number_format = "#,##0.0"
     ws.cell(row=current_row, column=3).font = font_bold
     ws.cell(row=current_row, column=3).alignment = Alignment(horizontal="right")
     ws.cell(row=current_row, column=4, value=1.0).number_format = "0.00%"
@@ -272,11 +280,12 @@ def exportar_ficha_granulometria_excel(
     r_kpi = current_row
     ws[f"A{r_kpi}"] = "Módulo de Finura (MF):"
     ws[f"A{r_kpi}"].font = font_bold
-    ws[f"B{r_kpi}"] = granulometria.modulo_finura
+    ws[f"B{r_kpi}"] = float(granulometria.modulo_finura)
     ws[f"B{r_kpi}"].font = font_kpi_num
+    ws[f"B{r_kpi}"].number_format = "0.00"
 
     if granulometria.tipo == "fino":
-        ws[f"C{r_kpi}"] = "Rango normal (2.30 - 3.10):"
+        ws[f"C{r_kpi}"] = "Rango normal (2,30 - 3,10):"
         ws[f"C{r_kpi}"].font = font_bold
         ws[f"D{r_kpi}"] = "CONFORME" if granulometria.cumple_mf else "FUERA"
         ws[f"D{r_kpi}"].fill = fill_ok if granulometria.cumple_mf else fill_alert
@@ -285,9 +294,9 @@ def exportar_ficha_granulometria_excel(
         r_kpi += 1
         ws[f"A{r_kpi}"] = "Máx. Ret. Consecutivo:"
         ws[f"A{r_kpi}"].font = font_bold
-        ws[f"B{r_kpi}"] = f"{granulometria.max_ret_consecutivo:.1f}%"
+        ws[f"B{r_kpi}"] = f"{fmt_num(granulometria.max_ret_consecutivo, 1)}%"
         ws[f"B{r_kpi}"].font = font_bold
-        ws[f"C{r_kpi}"] = "ASTM C33 (<= 45%):"
+        ws[f"C{r_kpi}"] = "ASTM C33/C33M-24 (<= 45%):"
         ws[f"C{r_kpi}"].font = font_bold
         ws[f"D{r_kpi}"] = "CONFORME" if granulometria.cumple_consecutivo else "NO CUMPLE"
         ws[f"D{r_kpi}"].fill = fill_ok if granulometria.cumple_consecutivo else fill_alert
@@ -312,7 +321,7 @@ def exportar_ficha_granulometria_excel(
     ws.merge_cells(f"E{current_row}:H{current_row+2}")
     dictamen_box = ws[f"E{current_row}"]
     dictamen_texto = (
-        "APROBADO — El material ensayado CUMPLE con la curva y requisitos de la norma NTP 400.037 / ASTM C33."
+        "APROBADO — El material ensayado CUMPLE con la curva y requisitos de la norma NTP 400.037:2025 / ASTM C33/C33M-24."
         if (granulometria.cumple_huso and granulometria.cumple_mf and granulometria.cumple_consecutivo)
         else "OBSERVADO — El material presenta puntos fuera del huso o discrepancias en los criterios normados."
     )
@@ -438,18 +447,18 @@ def exportar_ficha_compresion_concreto_excel(
     ws["A2"].alignment = Alignment(horizontal="center", vertical="center")
 
     ws.merge_cells("A3:H3")
-    ws["A3"] = "INFORME TÉCNICO: RESISTENCIA A LA COMPRESIÓN DEL CONCRETO (ASTM C39 / RNE E.060)"
+    ws["A3"] = "INFORME TÉCNICO: RESISTENCIA A LA COMPRESIÓN DEL CONCRETO (ASTM C39/C39M-23 / NTP 339.034:2025 / RNE E.060)"
     ws["A3"].font = Font(name="Calibri", size=11, bold=True, color="1F3864")
     ws["A3"].alignment = Alignment(horizontal="center", vertical="center")
 
     # 2. Metadatos
     df_prob = compresion.df
     es_100 = (not df_prob.empty) and float(df_prob["diametro_mm"].median()) < 125.0
-    desc_probeta = "Cilíndrica 100 x 200 mm (ASTM C192)" if es_100 else "Cilíndrica 150 x 300 mm (ASTM C192)"
+    desc_probeta = "Cilíndrica 100 x 200 mm (ASTM C192/C192M-16a)" if es_100 else "Cilíndrica 150 x 300 mm (ASTM C192/C192M-16a)"
     metas = [
         ("Docente:", docente or "_________________________", "Fecha de Vaciado:", compresion.fecha_vaciado),
         ("Grupo / Equipo:", grupo, "Fecha de Ensayo:", getattr(compresion, "fecha_rotura", "2026-11-11")),
-        ("Resistencia f'c:", f"{compresion.fc_diseno:.0f} kg/cm²", "Tipo de Probeta:", desc_probeta),
+        ("Resistencia f'c:", f"{fmt_num(compresion.fc_diseno, 0)} kgf/cm²", "Tipo de Probeta:", desc_probeta),
     ]
     for r_idx, (k1, v1, k2, v2) in enumerate(metas, start=5):
         ws[f"A{r_idx}"] = k1
@@ -462,7 +471,7 @@ def exportar_ficha_compresion_concreto_excel(
         ws[f"F{r_idx}"].font = font_regular
 
     # 3. Tabla de probetas
-    headers = ["Código Probeta", "Edad (días)", "Diámetro (cm)", "Altura (cm)", "Área (cm²)", "Carga (kgf)", "f'c (kg/cm²)", "Tipo Falla"]
+    headers = ["Código Probeta", "Edad (días)", "Diámetro (cm)", "Altura (cm)", "Área (cm²)", "Carga (kgf)", "f'c (kgf/cm²)", "Tipo Falla"]
     for c_idx, h in enumerate(headers, start=1):
         cell = ws.cell(row=9, column=c_idx, value=h)
         cell.font = font_hdr
@@ -478,7 +487,9 @@ def exportar_ficha_compresion_concreto_excel(
         area = (math.pi * (d_cm**2)) / 4.0
         carga = float(r.get("carga_rotura_kgf", r.get("carga_kN", 0.0) * 101.9716))
         ws.cell(row=row_curr, column=1, value=str(r["codigo"])).alignment = Alignment(horizontal="center")
-        ws.cell(row=row_curr, column=2, value=int(r["edad_dias"])).alignment = Alignment(horizontal="center")
+        c_edad = ws.cell(row=row_curr, column=2, value=int(r["edad_dias"]))
+        c_edad.number_format = "0"
+        c_edad.alignment = Alignment(horizontal="center")
         ws.cell(row=row_curr, column=3, value=d_cm).number_format = "0.0"
         ws.cell(row=row_curr, column=4, value=h_cm).number_format = "0.0"
         ws.cell(row=row_curr, column=5, value=round(area, 1)).number_format = "0.0"
@@ -501,7 +512,7 @@ def exportar_ficha_compresion_concreto_excel(
     row_curr += 1
     edad_ctrl = getattr(compresion, 'edad_control', 28)
     ws.merge_cells(f"A{row_curr}:H{row_curr}")
-    ws[f"A{row_curr}"] = f"EVALUACIÓN ESTADÍSTICA A {edad_ctrl} DÍAS (RNE E.060 num. 5.6.3.3): Promedio = {prom:.1f} kg/cm² ({porc:.1f}% f'c) | s = {s_val:.1f} kg/cm² | CV = {cv_val:.1f}%"
+    ws[f"A{row_curr}"] = f"EVALUACIÓN ESTADÍSTICA A {edad_ctrl} DÍAS (RNE E.060 num. 5.6.3.3): Promedio = {fmt_num(prom, 1)} kgf/cm² ({fmt_num(porc, 1)}% f'c) | s = {fmt_num(s_val, 1)} kgf/cm² | CV = {fmt_num(cv_val, 1)}%"
     ws[f"A{row_curr}"].font = font_bold
     ws[f"A{row_curr}"].fill = fill_ok if aprob else fill_alert
     ws[f"A{row_curr}"].alignment = Alignment(horizontal="center", vertical="center")
@@ -568,7 +579,7 @@ def exportar_ficha_ladrillos_e070_excel(
     ws["A2"].alignment = Alignment(horizontal="center", vertical="center")
 
     ws.merge_cells("A3:H3")
-    ws["A3"] = "CONTROL DE CALIDAD DE UNIDADES DE ALBAÑILERÍA (RNE E.070 TABLA 1 / NTP 399.613)"
+    ws["A3"] = "CONTROL DE CALIDAD DE UNIDADES DE ALBAÑILERÍA (RNE E.070 TABLA 1 / NTP 399.613:2017)"
     ws["A3"].font = Font(name="Calibri", size=11, bold=True, color="1F3864")
     ws["A3"].alignment = Alignment(horizontal="center", vertical="center")
 
@@ -576,7 +587,7 @@ def exportar_ficha_ladrillos_e070_excel(
     ws["A5"] = "Ladrillera:"; ws["B5"] = ladrillo_obj.ladrillera
     ws["A6"] = "Grupo / Equipo:"; ws["B6"] = grupo
     ws["E5"] = "Fecha:"; ws["F5"] = ladrillo_obj.fecha
-    ws["E6"] = "Dim. Nominales:"; ws["F6"] = f"{ladrillo_obj.l_nom} x {ladrillo_obj.a_nom} x {ladrillo_obj.h_nom} cm"
+    ws["E6"] = "Dim. Nominales:"; ws["F6"] = f"{fmt_num(ladrillo_obj.l_nom, 1)} x {fmt_num(ladrillo_obj.a_nom, 1)} x {fmt_num(ladrillo_obj.h_nom, 1)} cm"
     for r in range(5, 7):
         ws[f"A{r}"].font = font_bold; ws[f"B{r}"].font = font_regular
         ws[f"E{r}"].font = font_bold; ws[f"F{r}"].font = font_regular

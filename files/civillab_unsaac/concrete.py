@@ -1,10 +1,10 @@
 """Módulo de ensayos de concreto fresco y endurecido.
 
 Implementa:
-- Temperatura del concreto fresco (ASTM C1064 / NTP 339.184)
-- Asentamiento con cono de Abrams (NTP 339.035 / ASTM C143)
-- Elaboración y curado de probetas cilíndricas (NTP 339.183 / ASTM C192)
-- Resistencia a la compresión cilíndrica f'c (NTP 339.034 / ASTM C39-23 / RNE E.060)
+- Temperatura del concreto fresco (ASTM C1064/C1064M-23 / NTP 339.184:2021)
+- Asentamiento con cono de Abrams (NTP 339.035:2022 / ASTM C143/C143M-15a)
+- Elaboración y curado de probetas cilíndricas (NTP 339.183:2021 / ASTM C192/C192M-16a)
+- Resistencia a la compresión cilíndrica f'c (NTP 339.034:2025 / ASTM C39/C39M-23 / RNE E.060)
 - Corrección por esbeltez L/D <= 1,75 y dispersión de cilindros compañeros (num. 11.1.1)
 """
 
@@ -12,6 +12,8 @@ import math
 from typing import Dict, List, Optional, Union
 import numpy as np
 import pandas as pd
+
+from ._formatting import TablaCivilLab, fmt_num
 
 
 class ConcretoFresco:
@@ -38,7 +40,7 @@ class ConcretoFresco:
         if tolerancia_pulg is not None:
             self.tolerancia_pulg = float(tolerancia_pulg)
             self.tolerancia_mm = round(self.tolerancia_pulg * 25.4, 1)
-            self.criterio_tolerancia = f"Especificado ({self.tolerancia_pulg:.2f}\")"
+            self.criterio_tolerancia = f"Especificado ({fmt_num(self.tolerancia_pulg, 2)}\")"
         else:
             # ASTM C94/C94M-22a num. 7.1 para asentamiento objetivo/nominal
             if self.slump_esp_mm <= 50.0:
@@ -48,7 +50,7 @@ class ConcretoFresco:
             else:
                 self.tolerancia_mm = 40.0
             self.tolerancia_pulg = round(self.tolerancia_mm / 25.4, 2)
-            self.criterio_tolerancia = f"ASTM C94 num. 7.1 (±{self.tolerancia_mm:.0f} mm)"
+            self.criterio_tolerancia = f"ASTM C94/C94M-22a num. 7.1 (±{fmt_num(self.tolerancia_mm, 0)} mm)"
         self.hora = hora_muestreo or hora_mezclado
         self.fc_diseno = float(fc_diseno_kg_cm2)
         self.fecha = fecha
@@ -78,19 +80,19 @@ class ConcretoFresco:
     def diagnostico_tecnico(self) -> str:
         return (
             f"=== CONTROL DE CONCRETO FRESCO ===\n"
-            f"Fecha: {self.fecha} | Hora: {self.hora} | Diseño: f'c = {self.fc_diseno:.0f} kg/cm²\n"
-            f"• Temperatura (ASTM C1064): {self.temperatura:.1f} °C -> "
+            f"Fecha: {self.fecha} | Hora: {self.hora} | Diseño: f'c = {fmt_num(self.fc_diseno, 0)} kgf/cm²\n"
+            f"• Temperatura (ASTM C1064/C1064M-23 / NTP 339.184:2021): {fmt_num(self.temperatura, 1)} °C -> "
             + ("CONFORME (10 a 32 °C)" if self.cumple_temp else "OBSERVADA")
-            + f"\n• Asentamiento (ASTM C143): {self.asentamiento_mm:.0f} mm ({self.asentamiento_pulg:.2f}\") "
-            f"[Especificado: {self.slump_esp_pulg:.1f}\" ± {self.tolerancia_pulg:.1f}\"]\n"
+            + f"\n• Asentamiento (ASTM C143/C143M-15a / NTP 339.035:2022): {fmt_num(self.asentamiento_mm, 0)} mm ({fmt_num(self.asentamiento_pulg, 2)}\") "
+            f"[Especificado: {fmt_num(self.slump_esp_pulg, 1)}\" ± {fmt_num(self.tolerancia_pulg, 1)}\"]\n"
             f"  -> Consistencia: {self.consistencia}\n"
             f"  -> Veredicto Slump: "
-            + ("CONFORME (Dentro de tolerancia ASTM C94)" if self.cumple_slump else "FUERA DE TOLERANCIA")
+            + ("CONFORME (Dentro de tolerancia ASTM C94/C94M-22a)" if self.cumple_slump else "FUERA DE TOLERANCIA")
         )
 
 
 class CompresionBriquetas:
-    """Ensayo de resistencia a la compresión de probetas cilíndricas de concreto (ASTM C39-23 / RNE E.060)."""
+    """Ensayo de resistencia a la compresión de probetas cilíndricas de concreto (ASTM C39/C39M-23 / NTP 339.034:2025 / RNE E.060)."""
 
     def __init__(
         self,
@@ -136,7 +138,7 @@ class CompresionBriquetas:
 
             edad = int(p.get("edad_dias", 28))
             falla = str(p.get("tipo_falla", "Tipo 1 (Cono)"))
-            refrentado = str(p.get("sistema_refrentado", p.get("refrentado", "Yeso de alta resistencia (ASTM C617)")))
+            refrentado = str(p.get("sistema_refrentado", p.get("refrentado", "Yeso de alta resistencia (ASTM C617/C617M-15 / NTP 339.037:2026)")))
 
             area_mm2 = math.pi * (d**2) / 4.0
             carga_n = carga_kn * 1000.0
@@ -164,7 +166,19 @@ class CompresionBriquetas:
                 "refrentado": refrentado,
             })
 
-        self.df = pd.DataFrame(filas)
+        self.df = TablaCivilLab(
+            filas,
+            precisiones={
+                "diametro_mm": 1,
+                "altura_mm": 1,
+                "esbeltez_ld": 2,
+                "factor_ld": 2,
+                "carga_kN": 2,
+                "fc_mpa": 1,
+                "fc_kg_cm2": 1,
+                "porc_fc_diseno": 1,
+            },
+        )
 
         # Estadísticas a la edad de control (ej. 28 días)
         df_control = self.df[self.df["edad_dias"] == self.edad_control]
@@ -203,7 +217,7 @@ class CompresionBriquetas:
 
             # Criterio doble RNE E.060 num. 5.6.3.3:
             # 1. Promedio de 3 ensayos consecutivos >= f'c
-            # 2. Ningún ensayo individual < f'c - 35 kg/cm² (si f'c <= 350 kg/cm²) o < 0.90*f'c (si f'c > 350)
+            # 2. Ningún ensayo individual < f'c - 35 kgf/cm² (si f'c <= 350 kgf/cm²) o < 0,90*f'c (si f'c > 350)
             self.cumple_promedio = self.promedio_fc >= self.fc_diseno
             self.limite_min_individual = (
                 (self.fc_diseno - 35.0) if self.fc_diseno <= 350.0 else (0.90 * self.fc_diseno)
@@ -223,28 +237,28 @@ class CompresionBriquetas:
 
     def diagnostico_tecnico(self) -> str:
         lineas = [
-            f"=== EVALUACIÓN NORMATIVA — RESISTENCIA A COMPRESIÓN f'c (ASTM C39-23 / RNE E.060) ===",
-            f"Diseño: f'c = {self.fc_diseno:.0f} kg/cm² | Edad de control: {self.edad_control} días",
+            "=== EVALUACIÓN NORMATIVA — RESISTENCIA A COMPRESIÓN f'c (ASTM C39/C39M-23 / NTP 339.034:2025 / RNE E.060) ===",
+            f"Diseño: f'c = {fmt_num(self.fc_diseno, 0)} kgf/cm² | Edad de control: {self.edad_control} días",
             f"Fecha vaciado: {self.fecha_vaciado} | Fecha ensayo: {self.fecha_rotura}",
             f"Probetas ensayadas a {self.edad_control} días: {len(self.df[self.df['edad_dias'] == self.edad_control])}",
             "",
             f"ESTADÍSTICAS DEL LOTE ({self.edad_control} DÍAS):",
-            f"• Resistencia promedio: {self.promedio_fc:.1f} kg/cm² ({self.promedio_fc * 0.0980665:.1f} MPa | {(self.promedio_fc/self.fc_diseno)*100:.1f}% f'c)",
-            f"• Desviación estándar (s): {self.desv_std:.1f} kg/cm² | Coeficiente de variación (CV): {self.cv_porc:.1f} %",
-            f"• Rango entre probetas compañeras (ASTM C39 num. 11.1.1, {self.condicion}): {self.rango_companeros_porc:.1f} % "
+            f"• Resistencia promedio: {fmt_num(self.promedio_fc, 1)} kgf/cm² ({fmt_num(self.promedio_fc * 0.0980665, 1)} MPa | {fmt_num((self.promedio_fc / self.fc_diseno) * 100.0, 1)}% f'c)",
+            f"• Desviación estándar (s): {fmt_num(self.desv_std, 1)} kgf/cm² | Coeficiente de variación (CV): {fmt_num(self.cv_porc, 1)} %",
+            f"• Rango entre probetas compañeras (ASTM C39/C39M-23 num. 11.1.1, {self.condicion}): {fmt_num(self.rango_companeros_porc, 1)} % "
             + (
-                f"(Límite un operador: <= {self.limite_rango_c39:.1f} %) -> "
+                f"(Límite un operador: <= {fmt_num(self.limite_rango_c39, 1)} %) -> "
                 + ("CONFORME" if self.cumple_rango_c39 else "DISPERSIÓN ALTA")
                 if self.limite_rango_c39 is not None
-                else "(ASTM C39 Tabla 11.1.1 tabula solo 2 o 3 cilindros)"
+                else "(ASTM C39/C39M-23 Tabla 11.1.1 tabula solo 2 o 3 cilindros)"
             ),
             "",
             "EVALUACIÓN DE ACEPTACIÓN SEGÚN RNE E.060 (num. 5.6.3.3)"
             + (" [REFERENCIAL: edad < 28 d]" if self.edad_control < 28 else "")
             + ":",
-            f"1. Promedio >= f'c ({self.promedio_fc:.1f} >= {self.fc_diseno:.0f}): "
+            f"1. Promedio >= f'c ({fmt_num(self.promedio_fc, 1)} >= {fmt_num(self.fc_diseno, 0)}): "
             + ("CONFORME" if self.cumple_promedio else "NO CUMPLE"),
-            f"2. Ningún ensayo < límite individual ({self.min_fc:.1f} >= {self.limite_min_individual:.1f}): "
+            f"2. Ningún ensayo < límite individual ({fmt_num(self.min_fc, 1)} >= {fmt_num(self.limite_min_individual, 1)}): "
             + ("CONFORME" if self.cumple_individual else "NO CUMPLE"),
             "",
             "DICTAMEN ESTRUCTURAL: " + ("APROBADO — CONCRETO CONFORME" if self.cumple_rne_e060 else "OBSERVADO — EVALUAR TESTIGOS"),

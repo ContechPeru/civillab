@@ -1,15 +1,17 @@
 """Módulo de ensayos de cemento hidráulico y yeso.
 
 Implementa:
-- Consistencia normal del cemento (NTP 334.074 / ASTM C187-23)
-- Tiempo de fraguado con aguja de Vicat (NTP 334.006 / ASTM C191-21)
+- Consistencia normal del cemento (NTP 334.074:2019 / ASTM C187-23)
+- Tiempo de fraguado con aguja de Vicat (NTP 334.006:2024 / ASTM C191-21)
 - Criterios normativos verificados: NTP 334.009:2025 Tabla 3 nota D (45–375 min inicial) y NTP 334.090:2025 Tabla 2 nota B (45–420 min inicial)
-- Tiempo de fraguado del yeso: cuchillo (EN 13279-2) y Vicat (ASTM C472 / NTP 239.651)
+- Tiempo de fraguado del yeso: cuchillo (BS EN 13279-2:2014) y Vicat (ASTM C472-99(2014) / NTP 239.651:2025)
 """
 
 from typing import Dict, List, Optional, Union
 import numpy as np
 import pandas as pd
+
+from ._formatting import TablaCivilLab, fmt_num
 
 
 class FraguadoVicatCemento:
@@ -83,7 +85,10 @@ class FraguadoVicatCemento:
             "Penetracion (mm)": self.penetraciones
         }).sort_values("Tiempo (min)").reset_index(drop=True)
 
-        self.df = df_lecturas
+        self.df = TablaCivilLab(
+            df_lecturas,
+            precisiones={"Tiempo (min)": 0, "Penetracion (mm)": 1},
+        )
 
         t_arr = df_lecturas["Tiempo (min)"].values
         p_arr = df_lecturas["Penetracion (mm)"].values
@@ -134,20 +139,20 @@ class FraguadoVicatCemento:
             if self.categoria_normativa == "adicionado"
             else "NTP 334.009:2025 Tabla 3 nota D (Cemento Portland I–V)"
         )
-        agua_redondeada = round(self.agua_porc * 2.0) / 2.0  # Aprox a 0,5 % según ASTM C187 num. 8.1
+        agua_redondeada = round(self.agua_porc * 2.0) / 2.0  # Aprox a 0,5 % según ASTM C187-23 num. 8.1
 
         lineas = [
-            f"=== EVALUACIÓN NORMATIVA — TIEMPO DE FRAGUADO VICAT (ASTM C191 / NTP 334.006) ===",
+            "=== EVALUACIÓN NORMATIVA — TIEMPO DE FRAGUADO VICAT (ASTM C191-21 / NTP 334.006:2024) ===",
             f"Cemento: {self.tipo_cemento} ({self.marca_lote}) | Muestra: {self.muestra_id}",
             f"Especificación aplicable: {norma_esp}",
-            f"Masa cemento: {self.masa_cemento:.1f} g | Agua consistencia normal: {self.agua_porc:.1f} % ({self.vol_agua_ml:.1f} mL) [Informar C187: {agua_redondeada:.1f} %]",
-            f"Condiciones ambientales: Temp = {self.temp:.1f} °C (Norma: 23 ± 2 °C) | HR = {self.hr:.0f} %",
+            f"Masa cemento: {fmt_num(self.masa_cemento, 1)} g | Agua consistencia normal: {fmt_num(self.agua_porc, 1)} % ({fmt_num(self.vol_agua_ml, 1)} mL) [Informar ASTM C187-23: {fmt_num(agua_redondeada, 1)} %]",
+            f"Condiciones ambientales: Temp = {fmt_num(self.temp, 1)} °C (Norma: 23 ± 2 °C) | HR = {fmt_num(self.hr, 0)} %",
             "",
             "RESULTADOS DEL ENSAYO:",
-            f"• Fraguado Inicial (25 mm): {self.fraguado_inicial_min:.0f} min ({self.fraguado_inicial_min/60:.2f} h) [interpolado: {self.fraguado_inicial_exacto_min:.1f} min]",
-            f"  -> Criterio único de aceptación ({self.min_inicial_norma:.0f} min <= t_i <= {self.max_inicial_norma:.0f} min): "
+            f"• Fraguado Inicial (25,0 mm): {fmt_num(self.fraguado_inicial_min, 0)} min ({fmt_num(self.fraguado_inicial_min / 60.0, 2)} h) [interpolado: {fmt_num(self.fraguado_inicial_exacto_min, 1)} min]",
+            f"  -> Criterio único de aceptación ({fmt_num(self.min_inicial_norma, 0)} min <= t_i <= {fmt_num(self.max_inicial_norma, 0)} min): "
             + ("CONFORME" if self.cumple_inicial else "NO CUMPLE (fuera de tolerancia inicial)"),
-            f"• Fraguado Final (sin huella circular): {self.fraguado_final_min:.0f} min ({self.fraguado_final_min/60:.2f} h)  [Sin límite normado; solo se informa]",
+            f"• Fraguado Final (sin huella circular): {fmt_num(self.fraguado_final_min, 0)} min ({fmt_num(self.fraguado_final_min / 60.0, 2)} h)  [Sin límite normado; solo se informa]",
             "",
             "DICTAMEN FINAL: " + ("APROBADO — CUMPLE ESPECIFICACIONES DE FRAGUADO" if self.cumple_norma else "OBSERVADO"),
         ]

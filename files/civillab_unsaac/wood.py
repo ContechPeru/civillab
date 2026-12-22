@@ -1,13 +1,15 @@
-"""Módulo de ensayos de madera estructural según NTP 251.010 y RNE E.010.
+"""Módulo de ensayos de madera estructural según NTP 251.010:2020 y RNE E.010.
 
 Implementa:
-- Contenido de humedad en madera por método de secado en horno (ASTM D4442 / NTP 251.010)
+- Contenido de humedad en madera por método de secado en horno (ASTM D4442-16 / NTP 251.010:2020)
 - Evaluación de límites normativos según RNE E.010 Madera
 """
 
 from typing import Dict, List, Optional, Union
 import numpy as np
 import pandas as pd
+
+from ._formatting import TablaCivilLab, fmt_num
 
 
 class HumedadMadera:
@@ -52,7 +54,15 @@ class HumedadMadera:
                 "contenido_humedad_porc": round(ch_porc, 2),
             })
 
-        self.df = pd.DataFrame(filas)
+        self.df = TablaCivilLab(
+            filas,
+            precisiones={
+                "masa_humeda_g": 1,
+                "masa_seca_g": 1,
+                "agua_evaporada_g": 2,
+                "contenido_humedad_porc": 2,
+            },
+        )
         valores = self.df["contenido_humedad_porc"].values
         self.ch_promedio = round(float(np.mean(valores)), 2)
         self.ch_max = round(float(np.max(valores)), 2)
@@ -67,11 +77,11 @@ class HumedadMadera:
 
     def diagnostico_tecnico(self) -> str:
         return (
-            f"=== EVALUACIÓN DE HUMEDAD EN MADERA (NTP 251.010 / RNE E.010) ===\n"
+            f"=== EVALUACIÓN DE HUMEDAD EN MADERA (NTP 251.010:2020 / ASTM D4442-16 / RNE E.010) ===\n"
             f"Especie: {self.especie} | Procedencia: {self.procedencia}\n"
             f"Uso previsto: {self.uso_previsto} | Probetas ensayadas: {len(self.df)}\n"
-            f"• Contenido de humedad promedio: {self.ch_promedio:.2f} %\n"
-            f"• Contenido de humedad máximo:   {self.ch_max:.2f} %\n"
+            f"• Contenido de humedad promedio: {fmt_num(self.ch_promedio, 2)} %\n"
+            f"• Contenido de humedad máximo:   {fmt_num(self.ch_max, 2)} %\n"
             f"• Requisito RNE E.010: {self.exigencia}\n"
             f"\nDICTAMEN NORMATIVO: "
             + ("APROBADO — APTA PARA USO ESTRUCTURAL" if self.cumple_norma else "OBSERVADA — REQUIERE SECADO ADICIONAL")

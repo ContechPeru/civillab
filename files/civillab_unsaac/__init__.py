@@ -35,12 +35,14 @@ from .plotting import (
     graficar_calidad_ladrillo,
     graficar_humedad_madera,
 )
+from ._formatting import TablaCivilLab, coma_formatter, fmt_g, fmt_num
 from .standards import (
     HUSO_AGREGADO_FINO,
     HUSOS_AGREGADO_GRUESO,
     HUSOS_DESCRIPCION,
     HUSOS_METADATOS,
     HUSOS_POR_TMN,
+    NORMAS_VERIFICADAS,
     TAMICES_INFO,
     TAMICES_MODULO_FINURA_MM,
     catalogo_husos_df,
@@ -50,6 +52,11 @@ __version__ = "1.0.0"
 __author__ = "Jorge Luis Dueñas Ttito"
 
 __all__ = [
+    # Formateo numérico (coma decimal ',')
+    "TablaCivilLab",
+    "coma_formatter",
+    "fmt_g",
+    "fmt_num",
     # Diseño de mezclas
     "DisenoMezclaACI211",
     "resistencia_promedio_requerida_e060",
@@ -89,6 +96,7 @@ __all__ = [
     "HUSOS_DESCRIPCION",
     "HUSOS_METADATOS",
     "HUSOS_POR_TMN",
+    "NORMAS_VERIFICADAS",
     "TAMICES_INFO",
     "TAMICES_MODULO_FINURA_MM",
     "catalogo_husos_df",
